@@ -1,0 +1,104 @@
+#ifndef UTILS_SHARED_H_
+#define UTILS_SHARED_H_
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <commons/log.h>
+#include <commons/string.h>
+#include <commons/config.h>
+#include <commons/collections/list.h>
+#include <unistd.h>
+#include <sys/socket.h>
+
+/*
+ * op_code: códigos de operación compartidos por todos los módulos
+ * (Planificador, Core, Placa, Storage).
+ *
+ * Conexiones y Serialización) sólo necesita HANDSHAKE,
+ * MENSAJE_PRUEBA, OK y ERROR. A medida que se implementen los próximos
+ * checkpoints (Syscalls, Memoria/Paginación, Storage/Journaling) se irán
+ * agregando acá los códigos que hagan falta, sin tocar los ya existentes.
+ */
+typedef enum
+{
+	OK,
+	ERROR,
+	HANDSHAKE,
+	MENSAJE,
+	MENSAJE_PRUEBA
+
+} op_code;
+
+typedef struct
+{
+	int size;
+	void *stream;
+} t_buffer;
+
+typedef struct
+{
+	op_code codigo_operacion;
+	t_buffer *buffer;
+} t_paquete;
+
+// ------------------------------------------------------------------
+// Armado / destrucción de paquetes
+// ------------------------------------------------------------------
+
+t_paquete *crear_paquete(op_code codigo_operacion);
+
+void crear_buffer(t_paquete *paquete);
+
+void eliminar_paquete(t_paquete *paquete);
+
+void limpiar_buffer(t_buffer *buffer);
+
+// ------------------------------------------------------------------
+// Carga de datos en un paquete (serialización)
+// ------------------------------------------------------------------
+
+void cargar_int_a_paquete(t_paquete *paquete, int numero);
+
+void cargar_uint32_a_paquete(t_paquete *paquete, uint32_t numero);
+
+void cargar_int64_a_paquete(t_paquete *paquete, int64_t numero);
+
+void cargar_string_a_paquete(t_paquete *paquete, char *string);
+
+void cargar_bytes_a_paquete(t_paquete *paquete, void *bytes, int size);
+
+// ------------------------------------------------------------------
+// Envío / recepción por socket
+// ------------------------------------------------------------------
+
+void enviar_paquete(t_paquete *paquete, int socket_cliente);
+
+void enviar_op_code(int fd_conexion, op_code codigo);
+
+void enviar_ok(int fd_conexion);
+
+int recibir_operacion(int socket_cliente);
+
+void *recibir_buffer(int *size, int socket_cliente);
+
+t_buffer *recibir_paquete(int socket_cliente);
+
+// ------------------------------------------------------------------
+// Extracción de datos de un buffer recibido (deserialización)
+// Cada función consume del buffer lo que lee, en el mismo orden
+// en que fue cargado del lado emisor.
+// ------------------------------------------------------------------
+
+int recibir_int_de_buffer(t_buffer *buffer);
+
+uint32_t recibir_uint32_de_buffer(t_buffer *buffer);
+
+int64_t recibir_int64_de_buffer(t_buffer *buffer);
+
+char *recibir_string_de_buffer(t_buffer *buffer);
+
+void *recibir_bytes_de_buffer(t_buffer *buffer, int *size);
+
+#endif
