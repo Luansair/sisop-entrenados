@@ -38,7 +38,31 @@ int main(int argc, char *argv[])
 	// Check Interrupt), MMU, syscalls, etc. Por ahora se mantiene el proceso
 	// vivo para poder inspeccionar las conexiones ya establecidas.
 	while (1)
-		pause();
+	{
+		bool hay_instruccion;
+		bool hay_interrupcion;
+		bool termino = false;
 
+		hay_instruccion = checkear_instruccion(conexion_placa);  // Posible chequeando buffer de socket sin bloquear
+		if (hay_instruccion) 
+		{
+			instruccion = recibir_instruccion_de_placa();  // Fetch + Decode,
+			termino = ejecutar(instruccion);  // Execute -> cambian registros y PC.
+		}
+
+		hay_interrupcion = checkear_interrupcion(conexion_planificador);  // Check Interrupt
+		
+		if (hay_interrupcion)  // Solo por fin de quantum para esta entrega.
+		{
+			interrupcion = recibir_interrupcion_de_planificador();
+			enviar_contexto_a_planificador();
+		}
+		if (termino)
+		{
+			enviar_finalizacion_a_planificador();
+		}
+
+		pause();
+	}
 	return EXIT_SUCCESS;
 }
