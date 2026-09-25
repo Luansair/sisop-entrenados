@@ -41,28 +41,30 @@ int main(int argc, char *argv[])
 	{
 		bool hay_instruccion;
 		bool hay_interrupcion;
-		bool termino = false;
+		bool finalizo = false;
 
-		hay_instruccion = checkear_instruccion(conexion_placa);  // Posible chequeando buffer de socket sin bloquear
-		if (hay_instruccion) 
+		// Fetch + Decode, internamente hay una operacion bloqueante (send request, receive response).
+		// Quiza desde la Placa sea conveniente que devuelva rapido aunque no haya instrucciones, para no trabar al Core.
+		instruccion = pedir_instruccion_a_placa(identificador_core, context->program_counter); 
+		if (instruccion) 
 		{
-			instruccion = recibir_instruccion_de_placa();  // Fetch + Decode,
-			termino = ejecutar(instruccion);  // Execute -> cambian registros y PC.
+			finalizo = ejecutar(instruccion);  // Execute -> cambian registros y program_counter.
 		}
 
-		hay_interrupcion = checkear_interrupcion(conexion_planificador);  // Check Interrupt
+		// Check Interrupt, se puede verificar buffer del socket. Operacion no bloqueante
+		hay_interrupcion = checkear_interrupcion(conexion_planificador);  
 		
 		if (hay_interrupcion)  // Solo por fin de quantum para esta entrega.
 		{
-			interrupcion = recibir_interrupcion_de_planificador();
+			interrupcion = recibir_interrupcion_de_planificador();  // Operacion bloqueante
 			enviar_contexto_a_planificador();
 		}
-		if (termino)
+		if (finalizo)
 		{
 			enviar_finalizacion_a_planificador();
 		}
 
-		pause();
+		sleep(1);
 	}
 	return EXIT_SUCCESS;
 }
