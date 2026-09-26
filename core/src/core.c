@@ -37,43 +37,62 @@ int main(int argc, char *argv[])
 	// TODO: ciclo de instrucción (Fetch/Decode/Execute/
 	// Check Interrupt), MMU, syscalls, etc. Por ahora se mantiene el proceso
 	// vivo para poder inspeccionar las conexiones ya establecidas.
+	enviar_solicitud_job(socket_planificador, identificador_core);
+	job = recibir_job(socket_planificador);
+
+	jid = job->id;
+	registros_core = job->registros;
+	pc_core = job->program_counter;
+
 	while (1)
 	{
-		bool hay_instruccion;
-		bool hay_interrupcion;
+		bool hay_interrupcion = false;
+		bool es_syscall_bloqueante = false;
 		bool finalizo = false;
 
 		// Podrian ser funciones de conexiones.h
-		enviar_solicitud_instruccion(socket_placa, identificador_core, pc_core);
+		enviar_solicitud_instruccion(socket_placa, identificador_core, jid, pc_core);
 		instruccion = recibir_instruccion(socket_placa);
 		if (instruccion) 
 		{
 			// Decode -> Se puede usar enums e unions
 			instruccion_decodificada = decodificar_instruccion(instruccion);
-			// Execute -> cambian registros y program_counter. Puede usar dispatch table
-			finalizo = ejecutar(instruccion_decodificada);  
+
+			es_syscall = es_syscall(instruccion_decodificada);
+			if (!es_syscall) {
+				// Execute -> cambian registros y program_counter. Puede usar dispatch table
+				ejecutar(instruccion_decodificada, registros_core, pc_core); 
+			}
+		}
+
+		if (es_syscall) {
+
+			enviar_solicitud_syscall(socket_planificador, identificador_core, jid, instruccion_decodificada);
+			respuesta_syscall = recibir_respuesta_syscall(socket_planificador);
+
+			es_syscall_bloqueante = es_syscall_bloqueante(respuesta_syscall);
 		}
 
 		// Check Interrupt, se puede verificar buffer del socket. Operacion no bloqueante
 		// Podria ser una funcion de conexiones.h, chequea si hay datos a recibir en el buffer del socket.
 		hay_interrupcion = se_reciben_datos(socket_planificador);  
 		
-		if (hay_interrupcion)  // Solo por fin de quantum para esta entrega.
+		// Solo por fin de quantum para esta entrega o Syscall EXIT.
+		if (hay_interrupcion || es_syscall_bloqueante)  
 		{
 			interrupcion = recibir_interrupcion(socket_planificador);  // Operacion bloqueante
 
 			// Podrian ser funciones de conexiones.h
-			enviar_contexto(socket_planificador, registros_core, pc_core);
-			contexto_core = recibir_contexto(socket_planificador);
+			// INTERRUPT podria ser un enum: t_interrupt_type { INTERRUPT, SYSCALL }
+			enviar_contexto(socket_planificador, identificador_core, jid, registros_core, pc_core, INTERRUPT);
+			enviar_solicitud_job(socket_planificador, identificador_core);
+			job = recibir_job(socket_planificador);
 
 			// Context Switch
-			registros_core = contexto_core->registros;
-			pc_core = contexto_core->program_counter;
+			jid = job->id;
+			registros_core = job->registros;
+			pc_core = job->program_counter;
 
-		}
-		if (finalizo)
-		{
-			enviar_finalizacion(socket_planificador, registros_core, pc_core);
 		}
 
 		sleep(tiempo_ciclo_instruccion);
