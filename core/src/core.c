@@ -43,28 +43,40 @@ int main(int argc, char *argv[])
 		bool hay_interrupcion;
 		bool finalizo = false;
 
-		// Fetch + Decode, internamente hay una operacion bloqueante (send request, receive response).
-		// Quiza desde la Placa sea conveniente que devuelva rapido aunque no haya instrucciones, para no trabar al Core.
-		instruccion = pedir_instruccion_a_placa(identificador_core, context->program_counter); 
+		// Podrian ser funciones de conexiones.h
+		enviar_solicitud_instruccion(socket_placa, identificador_core, pc_core);
+		instruccion = recibir_instruccion(socket_placa);
 		if (instruccion) 
 		{
-			finalizo = ejecutar(instruccion);  // Execute -> cambian registros y program_counter.
+			// Decode -> Se puede usar enums e unions
+			instruccion_decodificada = decodificar_instruccion(instruccion);
+			// Execute -> cambian registros y program_counter. Puede usar dispatch table
+			finalizo = ejecutar(instruccion_decodificada);  
 		}
 
 		// Check Interrupt, se puede verificar buffer del socket. Operacion no bloqueante
-		hay_interrupcion = checkear_interrupcion(conexion_planificador);  
+		// Podria ser una funcion de conexiones.h, chequea si hay datos a recibir en el buffer del socket.
+		hay_interrupcion = se_reciben_datos(socket_planificador);  
 		
 		if (hay_interrupcion)  // Solo por fin de quantum para esta entrega.
 		{
-			interrupcion = recibir_interrupcion_de_planificador();  // Operacion bloqueante
-			enviar_contexto_a_planificador();
+			interrupcion = recibir_interrupcion(socket_planificador);  // Operacion bloqueante
+
+			// Podrian ser funciones de conexiones.h
+			enviar_contexto(socket_planificador, registros_core, pc_core);
+			contexto_core = recibir_contexto(socket_planificador);
+
+			// Context Switch
+			registros_core = contexto_core->registros;
+			pc_core = contexto_core->program_counter;
+
 		}
 		if (finalizo)
 		{
-			enviar_finalizacion_a_planificador();
+			enviar_finalizacion(socket_planificador, registros_core, pc_core);
 		}
 
-		sleep(1);
+		sleep(tiempo_ciclo_instruccion);
 	}
 	return EXIT_SUCCESS;
 }
