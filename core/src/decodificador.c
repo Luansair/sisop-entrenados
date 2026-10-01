@@ -1,11 +1,13 @@
 #include "decodificador.h"
 #include <commons/string.h>
 
-#define MAX_FUNC_NAME_LENGTH 32
+#define MAX_FUNC_nombre_LENGTH 32
 #define MAX_STRING_PARAM_LENGTH 64
 
-t_parametro decodificar_parametro(const char *parametro_str, uint8_t orden, nombre_inst nombre_inst) {
+t_parametro decodificar_parametro(char *parametro_str, uint8_t orden, t_instruccion inst) {
     t_parametro parametro = {.tipo = PARAM_NONE};
+
+    if (orden > inst.cant_parametros) return parametro;
 
     if (string_equals_ignore_case(parametro_str, "PC")) {
         parametro.tipo = PARAM_REG;
@@ -61,7 +63,11 @@ t_parametro decodificar_parametro(const char *parametro_str, uint8_t orden, nomb
 }
 
 t_instruccion decodificar_instruccion(const char *linea) {
-    t_instruccion instruccion = {.type = INST_UNKNOWN, .cant_parametros = 0};
+    t_instruccion instruccion = 
+        {.nombre = INST_UNKNOWN,
+        .tipo = TYPE_UNKNOWN, 
+        .cant_parametros = 0};
+
     char *nombre_inst;
     char *parametros[MAX_PARAMETROS];
     char **tokens = string_split(linea, " ");
@@ -72,51 +78,68 @@ t_instruccion decodificar_instruccion(const char *linea) {
     instruccion.cant_parametros = cant_param;
 
     if (string_equals_ignore_case(nombre_inst, "NOOP")) {
-        instruccion.name = INST_NOOP;
+        instruccion.nombre = INST_NOOP;
+        instruccion.tipo = TYPE_BASIC;
     } else if (string_equals_ignore_case(nombre_inst, "EXIT")) {
-        instruccion.name = INST_EXIT;
+        instruccion.nombre = INST_EXIT;
+        instruccion.tipo = TYPE_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "SET")) {
-        instruccion.name = INST_SET;
+        instruccion.nombre = INST_SET;
+        instruccion.tipo = TYPE_BASIC;
     } else if (string_equals_ignore_case(nombre_inst, "SUM")) {
-        instruccion.name = INST_SUM;
+        instruccion.nombre = INST_SUM;
+        instruccion.tipo = TYPE_BASIC;
     } else if (string_equals_ignore_case(nombre_inst, "SUB")) {
-        instruccion.name = INST_SUB;
+        instruccion.nombre = INST_SUB;
+        instruccion.tipo = TYPE_BASIC;
     } else if (string_equals_ignore_case(nombre_inst, "JNZ")) {
-        instruccion.name = INST_JNZ;
+        instruccion.nombre = INST_JNZ;
+        instruccion.tipo = TYPE_BASIC;
     } else if (string_equals_ignore_case(nombre_inst, "FORWARD")) {
-        instruccion.name = INST_FORWARD;
+        instruccion.nombre = INST_FORWARD;
+        instruccion.tipo = TYPE_TRAINING;
     } else if (string_equals_ignore_case(nombre_inst, "BACKWARD")) {
-        instruccion.name = INST_BACKWARD;
+        instruccion.nombre = INST_BACKWARD;
+        instruccion.tipo = TYPE_TRAINING;
     } else if (string_equals_ignore_case(nombre_inst, "UPDATE")) {
-        instruccion.name = INST_UPDATE;
+        instruccion.nombre = INST_UPDATE;
+        instruccion.tipo = TYPE_TRAINING;
     } else if (string_equals_ignore_case(nombre_inst, "ALLOC")) {
-        instruccion.name = INST_ALLOC;
+        instruccion.nombre = INST_ALLOC;
+        instruccion.tipo = TYPE_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "FREE")) {
-        instruccion.name = INST_FREE;
+        instruccion.nombre = INST_FREE;
+        instruccion.tipo = TYPE_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "LOAD_BATCH")) {
-        instruccion.name = INST_LOAD_BATCH;
+        instruccion.nombre = INST_LOAD_BATCH;
+        instruccion.tipo = TYPE_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "LABEL")) {
-        instruccion.name = INST_LABEL;
+        instruccion.nombre = INST_LABEL;
+        instruccion.tipo = TYPE_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "REPORT")) {
-        instruccion.name = INST_REPORT;
+        instruccion.nombre = INST_REPORT;
+        instruccion.tipo = TYPE_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "SAVE_CHECKPOINT")) {
-        instruccion.name = INST_SAVE_CHECKPOINT;
+        instruccion.nombre = INST_SAVE_CHECKPOINT;
+        instruccion.tipo = TYPE_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "LOAD_CHECKPOINT")) {
-        instruccion.name = INST_LOAD_CHECKPOINT;
+        instruccion.nombre = INST_LOAD_CHECKPOINT;
+        instruccion.tipo = TYPE_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "DELETE_CHECKPOINT")) {
-        instruccion.name = INST_DELETE_CHECKPOINT;
+        instruccion.nombre = INST_DELETE_CHECKPOINT;
+        instruccion.tipo = TYPE_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "INIT_JOB")) {
-        instruccion.name = INST_INIT_JOB;
+        instruccion.nombre = INST_INIT_JOB;
+        instruccion.tipo = TYPE_SYSCALL;
     }
     
-    for (int i = 0; i < cant_param && i < MAX_PARAMETROS; i++) {
-        instruccion.parametros[i] = decodificar_parametro(tokens[i + 1], i, instruccion.name);
-    }
-
-    for (int i = cant_param; i < MAX_PARAMETROS; i++) {
-        instruccion.parametros[i].tipo = PARAM_NONE;
+    for (int i = 0; i < MAX_PARAMETROS; i++) {
+        instruccion.parametros[i] = decodificar_parametro(tokens[i + 1], i, instruccion);
     }
 
     return instruccion;
 }
 
+bool es_syscall(const t_instruccion *inst) {
+    return inst->tipo == TYPE_SYSCALL;
+}

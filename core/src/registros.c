@@ -1,32 +1,13 @@
 #include "registros.h"
 
-
-
 struct t_registros {
-    uint32_t registros[CANT_REGISTROS] = {
-        [REG_PC] = 0,
-        [REG_P0] = 0,
-        [REG_P1] = 0,
-        [REG_P2] = 0,
-        [REG_P3] = 0,
-        [REG_P4] = 0,
-        [REG_P5] = 0,
-        [REG_AX] = 0,
-        [REG_BX] = 0,
-        [REG_CX] = 0,
-        [REG_DX] = 0,
-        [REG_E1] = 0,
-        [REG_E2] = 0,
-        [REG_E3] = 0
-    };
+    uint32_t registros[CANT_REGISTROS];
 };
 
-t_registros crear_registros(uint32_t registros[CANT_REGISTROS]) {
-    t_registros nuevos_registros;
+void inicializar_registros(t_registros *nuevos_registros) {
     for (int i = 0; i < CANT_REGISTROS; i++) {
-        nuevos_registros.registros[i] = registros[i];
+        nuevos_registros->registros[i] = 0;
     }
-    return nuevos_registros;
 }
 
 void actualizar_registros(t_registros *registros, uint32_t nuevos_valores[CANT_REGISTROS]) {

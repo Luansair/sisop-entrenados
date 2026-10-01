@@ -65,6 +65,28 @@ void recibir_mensaje_de_prueba(t_log *logger, int fd_conexion);
 /**
  * @brief Cierra la conexión (wrapper de close, para legibilidad).
  */
+
+// --------------------------- CORE y SCHED -------------------------------
+
+typedef struct t_job_ctx t_job_ctx;
+
+struct t_job_ctx {
+    uint32_t id;
+    uint32_t registros[14];
+};
+/*
+void enviar_solicitud_job(int socket_sched, int id_core);
+t_job_ctx recibir_job(int socket_sched);
+enviar_solicitud_instruccion(int socket_placa, int id_core, uint32_t jid, uint32_t pc_core);
+char* recibir_instruccion(int socket_placa);
+void enviar_solicitud_syscall(int socket_sched, int id_core, uint32_t jid, char *syscall);
+bool recibir_respuesta_syscall(int socket_sched);
+bool se_reciben_datos(int socket_sched);
+char* recibir_interrupcion(int socket_sched);
+void enviar_contexto(int socket_sched);
+bool recibir_confirmacion_contexto(int socket_sched);
+*/
+
 void liberar_conexion(int socket_cliente);
 
 #endif

@@ -22,9 +22,11 @@ typedef enum {
     REG_E3,
 } nombre_registro;
 
-static const uint8_t CANT_REGISTROS = REG_E3 + 1;
+enum {
+    CANT_REGISTROS = REG_E3 + 1
+};
 
-t_registros crear_registros(uint32_t registros[CANT_REGISTROS]);
+void inicializar_registros(t_registros *registros);
 void actualizar_registros(t_registros *registros, uint32_t nuevos_valores[CANT_REGISTROS]);
 
 uint32_t obtener_valor_registro(const t_registros *registros, nombre_registro registro);
