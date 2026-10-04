@@ -1,6 +1,8 @@
 #include "runner.h"
 #include <stddef.h>
 
+// TODO: retorno -1 en error, 0 si todo sale ok para loggear problemas desde afuera!
+
 void ejecutar_noop(const t_instruccion *inst, t_registros *registros) {
     // N o o o p e, ..., nup
     incrementar_pc(registros);
@@ -19,22 +21,29 @@ void ejecutar_forward(const t_instruccion *inst, t_registros *registros) {
 }
 
 void ejecutar_set(const t_instruccion *inst, t_registros *registros) {
-    uint32_t valor = inst->parametros[1].tipo == PARAM_REG 
-                    ? obtener_valor_registro(registros, inst->parametros[1].value.nombre_reg)
-                    : inst->parametros[1].value.numero;
+    uint32_t valor = 0;
+
+    if(inst->parametros[1].tipo == PARAM_REG)
+        obtener_valor_registro(registros, inst->parametros[1].value.nombre_reg, &valor);
+    else valor = inst->parametros[1].value.numero;
     
     setear_valor_registro(registros, inst->parametros[0].value.nombre_reg, valor);
     incrementar_pc(registros);
 }
 
+// Problema, si hay un error no incrementa el PC!
 void ejecutar_sum(const t_instruccion *inst, t_registros *registros) {
-    uint32_t primer_sumando = obtener_valor_registro(registros, inst->parametros[0].value.nombre_reg);
+    uint32_t primer_sumando = 0;
+    uint32_t segundo_sumando = 0;
 
-    uint32_t segundo_sumando = inst->parametros[1].tipo == PARAM_REG 
-                               ? obtener_valor_registro(registros, inst->parametros[1].value.nombre_reg)
-                               : inst->parametros[1].value.numero;
-    
-    setear_valor_registro(registros, inst->parametros[0].value.nombre_reg, primer_sumando + segundo_sumando);
+    if(obtener_valor_registro(registros, inst->parametros[0].value.nombre_reg, &primer_sumando) == -1) return;
+
+    if(inst->parametros[1].tipo == PARAM_REG)
+        obtener_valor_registro(registros, inst->parametros[1].value.nombre_reg, &segundo_sumando);
+    else segundo_sumando = inst->parametros[1].value.numero;
+
+    if(setear_valor_registro(registros, inst->parametros[0].value.nombre_reg, primer_sumando + segundo_sumando) == -1) return;
+
     incrementar_pc(registros);
 }
 
@@ -66,6 +75,7 @@ t_exec_func exec_table[] = {
 };
 
 void ejecutar_instruccion(const t_instruccion *inst, t_registros *registros) {
+    if(!inst || !registros) return;
     if (inst->nombre >= INST_UNKNOWN || exec_table[inst->nombre] == NULL) {
         // log error
         return;

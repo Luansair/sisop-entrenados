@@ -1,5 +1,6 @@
 #include "decodificador.h"
 #include <commons/string.h>
+#include <stdlib.h>
 
 #define MAX_FUNC_nombre_LENGTH 32
 #define MAX_STRING_PARAM_LENGTH 64
@@ -7,7 +8,7 @@
 t_parametro decodificar_parametro(char *parametro_str, uint8_t orden, t_instruccion inst) {
     t_parametro parametro = {.tipo = PARAM_NONE};
 
-    if (orden > inst.cant_parametros) return parametro;
+    if (orden >= inst.cant_parametros) return parametro;
 
     if (string_equals_ignore_case(parametro_str, "PC")) {
         parametro.tipo = PARAM_REG;
@@ -51,7 +52,7 @@ t_parametro decodificar_parametro(char *parametro_str, uint8_t orden, t_instrucc
     } else if (string_equals_ignore_case(parametro_str, "E3")) {
         parametro.tipo = PARAM_REG;
         parametro.value.nombre_reg = REG_E3;
-    } else if (orden == 1) {
+    } else if (orden == 0) {
         parametro.tipo = PARAM_STR;
         parametro.value.str = string_duplicate(parametro_str);
     } else {
@@ -62,14 +63,13 @@ t_parametro decodificar_parametro(char *parametro_str, uint8_t orden, t_instrucc
     return parametro;
 }
 
-t_instruccion decodificar_instruccion(const char *linea) {
+t_instruccion decodificar_instruccion(char *linea) {
     t_instruccion instruccion = 
         {.nombre = INST_UNKNOWN,
         .tipo = TYPE_UNKNOWN, 
         .cant_parametros = 0};
 
     char *nombre_inst;
-    char *parametros[MAX_PARAMETROS];
     char **tokens = string_split(linea, " ");
 
     int cant_param = string_array_size(tokens) - 1;
@@ -134,7 +134,8 @@ t_instruccion decodificar_instruccion(const char *linea) {
     }
     
     for (int i = 0; i < MAX_PARAMETROS; i++) {
-        instruccion.parametros[i] = decodificar_parametro(tokens[i + 1], i, instruccion);
+        if (i >= cant_param) break;
+        instruccion.parametros[i] = decodificar_parametro(tokens[i+1], i, instruccion);
     }
 
     return instruccion;

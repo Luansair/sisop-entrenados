@@ -7,9 +7,8 @@ context(runner) {
             t_instruccion inst = {.nombre = INST_NOOP, .cant_parametros = 0};
             t_registros *registros = crear_registros();
 
-            if (!registros) {
-                should_fail();
-            }
+            should_ptr(registros) not be null;
+            if (!registros) return;
 
             ejecutar_instruccion(&inst, registros);
 
@@ -31,9 +30,9 @@ context(runner) {
             inst.parametros[1].value.numero = 42;
 
             t_registros *registros = crear_registros();
-            if (!registros) {
-                should_fail();
-            }
+
+            should_ptr(registros) not be null;
+            if (!registros) return;
             
             // ACT
             ejecutar_instruccion(&inst, registros);

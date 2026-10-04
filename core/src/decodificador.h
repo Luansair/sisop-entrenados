@@ -62,7 +62,7 @@ struct t_instruccion {
     uint8_t cant_parametros;
 };
 
-t_instruccion decodificar_instruccion(const char *linea);
+t_instruccion decodificar_instruccion(char *linea);
 bool es_syscall(const t_instruccion *inst);
 
 #endif  // CORE_DECODIFICADOR_H

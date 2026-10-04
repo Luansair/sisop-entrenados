@@ -7,16 +7,16 @@
 // Representa el conjunto de registros de un proceso en ejecución.
 typedef struct t_registros t_registros;
 
+// Para obtener y modificar registros específicos. 
+// Uso: REG_<nombre>. Ej: REG_PC.
 typedef enum nombre_registro {
     REG_PC,
     REG_P0, REG_P1, REG_P2, REG_P3, REG_P4, REG_P5,
     REG_AX, REG_BX, REG_CX, REG_DX,
     REG_E1, REG_E2, REG_E3,
+    CANT_REGISTROS,   // Siempre al final
 } nombre_registro;
 
-enum {
-    CANT_REGISTROS = REG_E3 + 1
-};
 
 // Valores de los registros, utilizados para actualizar el estado de un proceso y obtener el contexto.
 typedef struct {
