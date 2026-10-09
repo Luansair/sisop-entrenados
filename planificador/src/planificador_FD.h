@@ -18,6 +18,7 @@
 #include <semaphore.h>
 #include <time.h>
 #include <commons/collections/queue.h>
+#include <commons/collections/dictionary.h>
 // fin agregado fd
 
 // ------------------------------ CONFIG ------------------------------
@@ -111,6 +112,9 @@ typedef enum {
     MOTIVO_SYSCALL_BLOQUEANTE,
     MOTIVO_PAGE_FAULT
 } t_motivo_devolucion;
+
+pcbs_por_jid = dictionary_create();
+pthread_mutex_init(&mutex_pcbs_por_jid, NULL)
 
 void planificar_largo_plazo(void);
 void liberar_cupo_multiprogramacion(void);
