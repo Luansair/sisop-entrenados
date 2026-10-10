@@ -24,6 +24,38 @@ int socket_storage = -1;
 int socket_escucha_core = -1;
 pthread_t hilo_servidor_core;
 
+// agregado fd
+// ---- NUEVO: Colas de estado ----
+t_queue *cola_new;
+t_queue *cola_ready;
+t_queue *cola_blocked;
+t_queue *cola_exit;
+
+pthread_mutex_t mutex_new;
+pthread_mutex_t mutex_ready;
+pthread_mutex_t mutex_blocked;
+pthread_mutex_t mutex_exit;
+
+// ---- NUEVO: Coordinación Core ↔ Planificador ----
+pthread_mutex_t mutex_cola_cores_libres;
+t_queue *cola_cores_libres;
+
+sem_t sem_jobs_ready;
+sem_t sem_cores_libres;
+
+// ---- NUEVO: Contador de grado de multiprogramación ----
+int jobs_en_sistema = 0;
+
+// ---- NUEVO: Job actualmente en EXEC (para el timer del quantum) ----
+t_pcb *job_en_exec_actual = NULL;
+pthread_mutex_t mutex_exec;
+
+// ---- NUEVO: diccionario para búsqueda rápida por JID ----
+t_dictionary *pcbs_por_jid;
+pthread_mutex_t mutex_pcbs_por_jid;
+
+// fin agregado fd
+
 void leer_config_planificador(t_config *config)
 {
 	puerto_escucha = config_get_string_value(config, "PUERTO_ESCUCHA");
@@ -56,8 +88,33 @@ void liberar_recursos(int signal)
 	liberar_conexion(socket_storage);
 	liberar_conexion(socket_escucha_core);
 
-	config_destroy(config_planificador);
-	log_destroy(logger_planificador);
+	// --- Diccionario de PCBs ---
+    pthread_mutex_lock(&mutex_pcbs_por_jid);
+    dictionary_destroy_and_destroy_elements(pcbs_por_jid, free);
+    pthread_mutex_unlock(&mutex_pcbs_por_jid);
+	// --- Colas ---
+    queue_destroy(cola_new);
+    queue_destroy(cola_ready);
+    queue_destroy(cola_blocked);
+    queue_destroy(cola_exit);
+    queue_destroy(cola_cores_libres);
+
+    // --- Mutex ---
+    pthread_mutex_destroy(&mutex_new);
+    pthread_mutex_destroy(&mutex_ready);
+    pthread_mutex_destroy(&mutex_blocked);
+    pthread_mutex_destroy(&mutex_exit);
+    pthread_mutex_destroy(&mutex_cola_cores_libres);
+    pthread_mutex_destroy(&mutex_exec);
+    pthread_mutex_destroy(&mutex_pcbs_por_jid);
+
+    // --- Semáforos ---
+    sem_destroy(&sem_jobs_ready);
+    sem_destroy(&sem_cores_libres);
+
+    // --- Config y logger ---
+    config_destroy(config_planificador);
+    log_destroy(logger_planificador);
 
 	exit(EXIT_SUCCESS);
 }

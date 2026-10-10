@@ -77,11 +77,32 @@ int main(int argc, char *argv[])
 		// Podria ser una funcion de conexiones.h, chequea si hay datos a recibir en el buffer del socket.
 		hay_interrupcion = se_reciben_datos(socket_planificador);  
 		
-		// Solo por fin de quantum para esta entrega o Syscall EXIT.
-		if (hay_interrupcion || es_syscall_bloqueante)  
-		{
-			interrupcion = recibir_interrupcion(socket_planificador);  // Operacion bloqueante
+	
+        if (hay_interrupcion || es_syscall_bloqueante)
+        {
+			//agregado fd
+            t_motivo_devolucion motivo;
+            if (es_syscall_bloqueante)
+                motivo = MOTIVO_SYSCALL_BLOQUEANTE;
+            else
+                motivo = MOTIVO_QUANTUM;   // o MOTIVO_EXIT si la instrucción fue EXIT
 
+            enviar_contexto(socket_planificador, identificador_core, jid,
+                            registros_core, pc_core, motivo);
+
+		// fin agregado fd
+
+		// Solo por fin de quantum para esta entrega o Syscall EXIT.
+
+	//		interrupcion = recibir_interrupcion(socket_planificador);  // Operacion bloqueante
+	// se quito linea anterior ya que:
+	// El problema es que recibir_interrupcion es bloqueante (lee del socket). Y este if se dispara por dos motivos distintos:
+    // Fin de quantum → el Planificador sí te manda un paquete INTERRUPCION. 
+	// Tenés que recibirlo.
+    // Syscall bloqueante (ej: LOAD_BATCH) → el Planificador no te manda ninguna interrupción. 
+	// Vos le avisaste que ibas a bloquear, él ya lo sabe, 
+	// y está esperando el contexto. No hay nada que recibir.
+	// Entonces, cuando el if se entra por syscall bloqueante, tu Core queda colgado en recibir_interrupcion esperando un paquete que nunca va a llegar. Deadlock.
 			// Podrian ser funciones de conexiones.h
 			// INTERRUPT podria ser un enum: t_interrupt_type { INTERRUPT, SYSCALL }
 			enviar_contexto(socket_planificador, identificador_core, jid, registros_core, pc_core, INTERRUPT);

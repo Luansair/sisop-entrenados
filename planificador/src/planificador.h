@@ -14,6 +14,13 @@
 #include "../../utils/src/utils/monitoresListas.h"
 #include "../../utils/src/utils/monitoresDiccionarios.h"
 
+// agregado fd
+#include <semaphore.h>
+#include <time.h>
+#include <commons/collections/queue.h>
+#include <commons/collections/dictionary.h>
+// fin agregado fd
+
 // ------------------------------ CONFIG ------------------------------
 
 extern t_config *config_planificador;
@@ -75,5 +82,53 @@ void *atender_cliente_core(void *arg);
  * @brief Libera sockets, config y logger ante SIGINT.
  */
 void liberar_recursos(int signal);
+
+//agregado fd
+// copia de todos los registros del Core inicializados 
+// en 0 al momento de crear el Job
+
+typedef enum { NEW, READY, EXEC, BLOCKED, EXIT } t_estado_job;
+
+typedef struct {
+    uint32_t pc;
+    uint32_t p0, p1, p2, p3, p4, p5;
+    uint32_t ax, bx, cx, dx;
+    uint32_t e1, e2, e3;
+} t_contexto_ejecucion;
+
+typedef struct {
+    uint32_t jid;
+    t_estado_job estado;
+    t_contexto_ejecucion contexto;
+    time_t tiempo_llegada;
+    time_t tiempo_inicio_exec;
+    time_t tiempo_fin;
+} t_pcb;
+
+
+typedef enum {
+    MOTIVO_QUANTUM,
+    MOTIVO_EXIT,
+    MOTIVO_SYSCALL_BLOQUEANTE,
+    MOTIVO_PAGE_FAULT
+} t_motivo_devolucion;
+
+pcbs_por_jid = dictionary_create();
+pthread_mutex_init(&mutex_pcbs_por_jid, NULL)
+
+void planificar_largo_plazo(void);
+void liberar_cupo_multiprogramacion(void);
+void *planificador_corto_plazo(void *arg);
+t_pcb *seleccionar_siguiente_job(void);
+void lanzar_timer_quantum(t_pcb *pcb, int fd_core);
+void *timer_quantum(void *arg);
+void registrar_core_libre(int fd_core, const char *id_core);
+void manejar_devolucion_contexto(int fd_core);
+t_pcb *buscar_pcb(uint32_t jid);
+void enviar_job_a_core(int fd_core, t_pcb *pcb);
+void enviar_interrupcion(int fd_core, uint32_t jid, t_motivo_devolucion motivo);
+void crear_job_inicial(const char *path_job_inicial);
+
+// fin agregado fd
 
 #endif

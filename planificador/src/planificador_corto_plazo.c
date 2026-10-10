@@ -15,7 +15,7 @@ void *planificador_corto_plazo(void *arg)
         t_pcb *pcb = seleccionar_siguiente_job();
 
         pthread_mutex_lock(&mutex_cola_cores_libres);
-        int fd_core = *(int *)queue_pop(cola_cores_libres);
+        int *fd_core = (int *)queue_pop(cola_cores_libres);
         pthread_mutex_unlock(&mutex_cola_cores_libres);
 
         pcb->estado = EXEC;
@@ -28,7 +28,8 @@ void *planificador_corto_plazo(void *arg)
         log_info(logger_planificador,
                  "## (%u) Pasa del estado READY al estado EXEC", pcb->jid);
 
-        enviar_job_a_core(fd_core, pcb);
+        enviar_job_a_core(*fd_core, pcb);
+        free(fd_core);
 
         if (strcmp(algoritmo_planificacion, "RR") == 0)
         {
@@ -38,7 +39,7 @@ void *planificador_corto_plazo(void *arg)
     return NULL;
 }
 
-_pcb *seleccionar_siguiente_job(void)
+t_pcb *seleccionar_siguiente_job(void)
 {
     t_pcb *pcb = NULL;
 
@@ -56,6 +57,7 @@ void lanzar_timer_quantum(t_pcb *pcb, int fd_core)
 {
     t_args_quantum *args = malloc(sizeof(t_args_quantum));
     args->jid = pcb->jid;
+    free(pcb);
     args->fd_core = fd_core;
 
     pthread_t hilo_timer;

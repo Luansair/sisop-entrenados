@@ -89,8 +89,9 @@ t_pcb *buscar_pcb(uint32_t jid)
     pthread_mutex_unlock(&mutex_pcbs_por_jid);
 
     return pcb;
+}
 
-    void finalizar_job(t_pcb *pcb)
+void finalizar_job(t_pcb *pcb)
 {
     if (pcb == NULL) return;
 
@@ -117,4 +118,3 @@ t_pcb *buscar_pcb(uint32_t jid)
 }
     // Repetir para EXEC, BLOCKED, EXIT según necesidad
     // Para el Check 2 alcanza con buscar en READY y EXEC.
-}
