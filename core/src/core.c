@@ -1,4 +1,11 @@
 #include "core.h"
+#include "registros.h"
+#include "decodificador.h"
+#include "runner.h"
+
+void context_switch(t_registros *registros, uint32_t *jid) {
+	return;
+}
 
 int main(int argc, char *argv[])
 {
@@ -37,40 +44,38 @@ int main(int argc, char *argv[])
 	// TODO: ciclo de instrucción (Fetch/Decode/Execute/
 	// Check Interrupt), MMU, syscalls, etc. Por ahora se mantiene el proceso
 	// vivo para poder inspeccionar las conexiones ya establecidas.
+	/*
 	enviar_solicitud_job(socket_planificador, identificador_core);
-	job = recibir_job(socket_planificador);
+	t_job_ctx job = recibir_job(socket_planificador);
 
-	jid = job->id;
-	registros_core = job->registros;
-	pc_core = job->program_counter;
+	uint32_t jid = job->id;
+	t_registros registros_core = crear_registros(job->registros);
+	uint32_t pc_core = obtener_valor_registro(registros_core, REG_PC);
 
 	while (1)
 	{
 		bool hay_interrupcion = false;
+		bool es_syscall = false;
 		bool es_syscall_bloqueante = false;
 		bool finalizo = false;
 
 		// Podrian ser funciones de conexiones.h
 		enviar_solicitud_instruccion(socket_placa, identificador_core, jid, pc_core);
-		instruccion = recibir_instruccion(socket_placa);
+		char *instruccion = recibir_instruccion(socket_placa);
 		if (instruccion) 
 		{
 			// Decode -> Se puede usar enums e unions
-			instruccion_decodificada = decodificar_instruccion(instruccion);
+			t_instruccion instruccion_decodificada = decodificar_instruccion(instruccion);
 
-			es_syscall = es_syscall(instruccion_decodificada);
-			if (!es_syscall) {
-				// Execute -> cambian registros y program_counter. Puede usar dispatch table
-				ejecutar(instruccion_decodificada, registros_core, pc_core); 
-			}
+			es_syscall = es_syscall(&instruccion_decodificada);
+			ejecutar_instruccion(&instruccion_decodificada, &registros_core); 
+
 		}
 
 		if (es_syscall) {
 
-			enviar_solicitud_syscall(socket_planificador, identificador_core, jid, instruccion_decodificada);
-			respuesta_syscall = recibir_respuesta_syscall(socket_planificador);
-
-			es_syscall_bloqueante = es_syscall_bloqueante(respuesta_syscall);
+			enviar_solicitud_syscall(socket_planificador, identificador_core, jid, "Una syscall");
+			es_syscall_bloqueante = recibir_respuesta_syscall(socket_planificador);
 		}
 
 		// Check Interrupt, se puede verificar buffer del socket. Operacion no bloqueante
@@ -105,18 +110,18 @@ int main(int argc, char *argv[])
 	// Entonces, cuando el if se entra por syscall bloqueante, tu Core queda colgado en recibir_interrupcion esperando un paquete que nunca va a llegar. Deadlock.
 			// Podrian ser funciones de conexiones.h
 			// INTERRUPT podria ser un enum: t_interrupt_type { INTERRUPT, SYSCALL }
-			enviar_contexto(socket_planificador, identificador_core, jid, registros_core, pc_core, INTERRUPT);
+			enviar_contexto(socket_planificador, identificador_core, jid, registros_core, MOTIVO_INTERRUPCION);
+			recibir_confirmacion_contexto(socket_planificador);  // Se puede asumir que siempre funciona o logear error
+
 			enviar_solicitud_job(socket_planificador, identificador_core);
-			job = recibir_job(socket_planificador);
+			t_job_ctx job = recibir_job(socket_planificador);
 
 			// Context Switch
 			jid = job->id;
-			registros_core = job->registros;
-			pc_core = job->program_counter;
-
+			actualizar_registros(&registros_core, job->registros);
+			pc_core = obtener_valor_registro(registros_core, REG_PC);
 		}
-
-		sleep(tiempo_ciclo_instruccion);
 	}
+	*/
 	return EXIT_SUCCESS;
 }
