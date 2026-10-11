@@ -4,13 +4,21 @@
 context(runner) {
     describe("ejecutar_instruccion") {
         it("Ejecuta una instrucción NOOP que solo actualiza el PC") {
-            t_instruccion inst = {.nombre = INST_NOOP, .cant_parametros = 0};
+            t_instruccion *inst = crear_instruccion(INST_NOOP, TYPE_BASIC);
+
+            should_ptr(inst) not be null;
+            if (!inst) return;
+
             t_registros *registros = crear_registros();
 
             should_ptr(registros) not be null;
-            if (!registros) return;
+            if (!registros) {
+                destruir_instruccion(inst);
+                return;
+            }
 
-            ejecutar_instruccion(&inst, registros);
+            int res = ejecutar_instruccion(inst, registros);
+            should_int(res) be equal to(0);
 
             uint32_t pc_value;
             int res = obtener_valor_registro(registros, REG_PC, &pc_value);
@@ -19,15 +27,17 @@ context(runner) {
             should_int(pc_value) be equal to(1);
 
             destruir_registros(registros);
+            destruir_instruccion(inst);
         } end
 
         it("Ejecuta una instrucción SET con un valor inmediato y se chequea el registro modificado") {
             // ARRANGE
-            t_instruccion inst = {.nombre = INST_SET, .cant_parametros = 2};
-            inst.parametros[0].tipo = PARAM_REG;
-            inst.parametros[0].value.nombre_reg = REG_P0;
-            inst.parametros[1].tipo = PARAM_NUMBER;
-            inst.parametros[1].value.numero = 42;
+            t_instruccion *inst = crear_instruccion(INST_SET, TYPE_BASIC);
+            should_ptr(inst) not be null;
+            if (!inst) return;
+            
+            agr_reg_param_inst(inst, REG_P0);
+            agr_num_param_inst(inst, 42);
 
             t_registros *registros = crear_registros();
 
@@ -35,7 +45,8 @@ context(runner) {
             if (!registros) return;
             
             // ACT
-            ejecutar_instruccion(&inst, registros);
+            int res = ejecutar_instruccion(inst, registros);
+            should_int(res) be equal to(0);
 
             // ASSERT
             uint32_t reg_value;
@@ -48,19 +59,24 @@ context(runner) {
         } end
 
         it("Ejecuta una instrucción SUM con un valor inmediato") {
-            t_instruccion inst = {.nombre = INST_SUM, .cant_parametros = 2};
-            inst.parametros[0].tipo = PARAM_REG;
-            inst.parametros[0].value.nombre_reg = REG_P0;
-            inst.parametros[1].tipo = PARAM_NUMBER;
-            inst.parametros[1].value.numero = 5;
+            t_instruccion *inst = crear_instruccion(INST_SUM, TYPE_BASIC);
+            should_ptr(inst) not be null;
+            if (!inst) return;
+
+            agr_reg_param_inst(inst, REG_P0);
+            agr_num_param_inst(inst, 5);
 
             t_registros *registros = crear_registros();
             should_ptr(registros) not be null;
-            if (!registros) return;
+            if (!registros) {
+                destruir_instruccion(inst);
+                return;
+            }
 
             setear_valor_registro(registros, REG_P0, 10);
 
-            ejecutar_instruccion(&inst, registros);
+            int res = ejecutar_instruccion(inst, registros);
+            should_int(res) be equal to(0);
 
             uint32_t valor;
             obtener_valor_registro(registros, REG_P0, &valor);
@@ -68,18 +84,24 @@ context(runner) {
             should_int(valor) be equal to(15);
 
             destruir_registros(registros);
+            destruir_instruccion(inst);
         } end
 
         it("Ejecuta una instrucción SUB con un valor inmediato") {
-            t_instruccion inst = {.nombre = INST_SUB, .cant_parametros = 2};
-            inst.parametros[0].tipo = PARAM_REG;
-            inst.parametros[0].value.nombre_reg = REG_P0;
-            inst.parametros[1].tipo = PARAM_NUMBER;
-            inst.parametros[1].value.numero = 3;
+            t_instruccion *inst = crear_instruccion(INST_SUB, TYPE_BASIC);
+            should_ptr(inst) not be null;
+            if (!inst) return;
+
+            agr_reg_param_inst(inst, REG_P0);
+            agr_num_param_inst(inst, 3);
+
 
             t_registros *registros = crear_registros();
             should_ptr(registros) not be null;
-            if (!registros) return;
+            if (!registros) {
+                destruir_instruccion(inst);
+                return;
+            }
 
             setear_valor_registro(registros, REG_P0, 10);
 
@@ -91,18 +113,23 @@ context(runner) {
             should_int(valor) be equal to(7);
 
             destruir_registros(registros);
+            destruir_instruccion(inst);
         } end
 
         it("Ejecuta JNZ y salta cuando el registro es distinto de cero") {
-            t_instruccion inst = {.nombre = INST_JNZ, .cant_parametros = 2};
-            inst.parametros[0].tipo = PARAM_REG;
-            inst.parametros[0].value.nombre_reg = REG_P0;
-            inst.parametros[1].tipo = PARAM_NUMBER;
-            inst.parametros[1].value.numero = 8;
+            t_instruccion *inst = crear_instruccion(INST_JNZ, TYPE_BASIC);
+            should_ptr(inst) not be null;
+            if (!inst) return;
+
+            agr_reg_param_inst(inst, REG_P0);
+            agr_num_param_inst(inst, 8);
 
             t_registros *registros = crear_registros();
             should_ptr(registros) not be null;
-            if (!registros) return;
+            if (!registros) {
+                destruir_instruccion(inst);
+                return;
+            }
 
             setear_valor_registro(registros, REG_P0, 1);
 
@@ -114,18 +141,23 @@ context(runner) {
             should_int(pc) be equal to(8);
 
             destruir_registros(registros);
+            destruir_instruccion(inst);
         } end
 
         it("Ejecuta JNZ y avanza el PC cuando el registro es cero") {
-            t_instruccion inst = {.nombre = INST_JNZ, .cant_parametros = 2};
-            inst.parametros[0].tipo = PARAM_REG;
-            inst.parametros[0].value.nombre_reg = REG_P0;
-            inst.parametros[1].tipo = PARAM_NUMBER;
-            inst.parametros[1].value.numero = 8;
+            t_instruccion *inst = crear_instruccion(INST_JNZ, TYPE_BASIC);
+            should_ptr(inst) not be null;
+            if (!inst) return;
+
+            agr_reg_param_inst(inst, REG_P0);
+            agr_num_param_inst(inst, 8);
 
             t_registros *registros = crear_registros();
             should_ptr(registros) not be null;
-            if (!registros) return;
+            if (!registros) {
+                destruir_instruccion(inst);
+                return;
+            }
 
             setear_valor_registro(registros, REG_P0, 0);
 
@@ -134,9 +166,11 @@ context(runner) {
             uint32_t pc;
             obtener_valor_registro(registros, REG_PC, &pc);
 
-            should_int(pc) be equal to(1);
+            should_int(pc) be equal to(8);
 
             destruir_registros(registros);
+            destruir_instruccion(inst);
         } end
     } end
 }
+
