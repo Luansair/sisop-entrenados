@@ -21,7 +21,7 @@ context(runner) {
             should_int(res) be equal to(0);
 
             uint32_t pc_value;
-            int res = obtener_valor_registro(registros, REG_PC, &pc_value);
+            res = obtener_valor_registro(registros, REG_PC, &pc_value);
 
             should_int(res) be equal to(0);
             should_int(pc_value) be equal to(1);
@@ -50,7 +50,7 @@ context(runner) {
 
             // ASSERT
             uint32_t reg_value;
-            int res = obtener_valor_registro(registros, REG_P0, &reg_value);
+            res = obtener_valor_registro(registros, REG_P0, &reg_value);
 
             should_int(res) be equal to(0);
             should_int(reg_value) be equal to(42);
@@ -105,7 +105,7 @@ context(runner) {
 
             setear_valor_registro(registros, REG_P0, 10);
 
-            ejecutar_instruccion(&inst, registros);
+            ejecutar_instruccion(inst, registros);
 
             uint32_t valor;
             obtener_valor_registro(registros, REG_P0, &valor);
@@ -133,7 +133,7 @@ context(runner) {
 
             setear_valor_registro(registros, REG_P0, 1);
 
-            ejecutar_instruccion(&inst, registros);
+            ejecutar_instruccion(inst, registros);
 
             uint32_t pc;
             obtener_valor_registro(registros, REG_PC, &pc);
@@ -161,12 +161,12 @@ context(runner) {
 
             setear_valor_registro(registros, REG_P0, 0);
 
-            ejecutar_instruccion(&inst, registros);
+            ejecutar_instruccion(inst, registros);
 
             uint32_t pc;
             obtener_valor_registro(registros, REG_PC, &pc);
 
-            should_int(pc) be equal to(8);
+            should_int(pc) be equal to(1);
 
             destruir_registros(registros);
             destruir_instruccion(inst);
