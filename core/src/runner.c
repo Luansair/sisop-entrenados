@@ -23,7 +23,7 @@ void ejecutar_forward(const t_instruccion *inst, t_registros *registros) {
 void ejecutar_set(const t_instruccion *inst, t_registros *registros) {
     uint32_t valor = 0;
 
-    if(inst->parametros[1].tipo == PARAM_REG)
+    if (inst->parametros[1].tipo == PARAM_REG)
         obtener_valor_registro(registros, inst->parametros[1].value.nombre_reg, &valor);
     else valor = inst->parametros[1].value.numero;
     
@@ -31,20 +31,65 @@ void ejecutar_set(const t_instruccion *inst, t_registros *registros) {
     incrementar_pc(registros);
 }
 
-// Problema, si hay un error no incrementa el PC!
 void ejecutar_sum(const t_instruccion *inst, t_registros *registros) {
     uint32_t primer_sumando = 0;
     uint32_t segundo_sumando = 0;
 
-    if(obtener_valor_registro(registros, inst->parametros[0].value.nombre_reg, &primer_sumando) == -1) return;
+    if (obtener_valor_registro(registros, inst->parametros[0].value.nombre_reg, &primer_sumando) == -1) {
+        incrementar_pc(registros);
+        return;
+    }
 
-    if(inst->parametros[1].tipo == PARAM_REG)
+    if (inst->parametros[1].tipo == PARAM_REG)
         obtener_valor_registro(registros, inst->parametros[1].value.nombre_reg, &segundo_sumando);
     else segundo_sumando = inst->parametros[1].value.numero;
 
-    if(setear_valor_registro(registros, inst->parametros[0].value.nombre_reg, primer_sumando + segundo_sumando) == -1) return;
+    uint32_t resultado = primer_sumando + segundo_sumando;
+
+    if (setear_valor_registro(registros, inst->parametros[0].value.nombre_reg, resultado) == -1) {
+        incrementar_pc(registros);
+        return;
+    }
 
     incrementar_pc(registros);
+}
+
+void ejecutar_sub(const t_instruccion *inst, t_registros *registros) {
+    uint32_t primer_sumando = 0;
+    uint32_t segundo_sumando = 0;
+
+    if (obtener_valor_registro(registros, inst->parametros[0].value.nombre_reg, &primer_sumando) == -1) {
+        incrementar_pc(registros);
+        return;
+    }
+
+    if (inst->parametros[1].tipo == PARAM_REG)
+        obtener_valor_registro(registros, inst->parametros[1].value.nombre_reg, &segundo_sumando);
+    else segundo_sumando = inst->parametros[1].value.numero;
+
+    uint32_t resultado = primer_sumando - segundo_sumando;
+
+    if (setear_valor_registro(registros, inst->parametros[0].value.nombre_reg, resultado) == -1) {
+        incrementar_pc(registros);
+        return;
+    }
+
+    incrementar_pc(registros);
+}
+
+void ejecutar_jnz(const t_instruccion *inst, t_registros *registros) {
+    uint32_t valor = 0;
+
+    if (obtener_valor_registro(registros, inst->parametros[0].value.nombre_reg, &valor) == -1) {
+        incrementar_pc(registros);
+        return;
+    }
+
+    if (valor == 0) {
+        incrementar_pc(registros);
+        return;
+    }
+    setear_valor_registro(registros, REG_PC, inst->parametros[1].value.numero);
 }
 
 void ejecutar_init_job(const t_instruccion *inst, t_registros *registros) {
@@ -58,8 +103,8 @@ t_exec_func exec_table[] = {
     [INST_EXIT] = ejecutar_exit,
     [INST_SET] = ejecutar_set,
     [INST_SUM] = ejecutar_sum,
-    //[INST_SUB] = ejecutar_sub,
-    //[INST_JNZ] = ejecutar_jnz,
+    [INST_SUB] = ejecutar_sub,
+    [INST_JNZ] = ejecutar_jnz,
     [INST_FORWARD] = ejecutar_forward,
     //[INST_BACKWARD] = ejecutar_backward,
     //[INST_UPDATE] = ejecutar_update,
