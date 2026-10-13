@@ -1,7 +1,8 @@
 #ifndef CORE_RUNNER_H
 #define CORE_RUNNER_H
 
-#include "decodificador.h"
+#include "registros.h"
+#include "instruccion.h"
 
 typedef int (*t_exec_func)(const t_instruccion *inst, t_registros *registros);
 

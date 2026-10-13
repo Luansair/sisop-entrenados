@@ -75,7 +75,7 @@ t_instruccion *decodificar_instruccion(char *linea) {
         tipo = TYPE_BASIC;
     } else if (string_equals_ignore_case(nombre_inst, "EXIT")) {
         nombre = INST_EXIT;
-        tipo = TYPE_SYSCALL;
+        tipo = TYPE_BLOCK_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "SET")) {
         nombre = INST_SET;
         tipo = TYPE_BASIC;
@@ -99,31 +99,31 @@ t_instruccion *decodificar_instruccion(char *linea) {
         tipo = TYPE_TRAINING;
     } else if (string_equals_ignore_case(nombre_inst, "ALLOC")) {
         nombre = INST_ALLOC;
-        tipo = TYPE_SYSCALL;
+        tipo = TYPE_NON_BLOCK_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "FREE")) {
         nombre = INST_FREE;
-        tipo = TYPE_SYSCALL;
+        tipo = TYPE_NON_BLOCK_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "LOAD_BATCH")) {
         nombre = INST_LOAD_BATCH;
-        tipo = TYPE_SYSCALL;
+        tipo = TYPE_BLOCK_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "LABEL")) {
         nombre = INST_LABEL;
-        tipo = TYPE_SYSCALL;
+        tipo = TYPE_BLOCK_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "REPORT")) {
         nombre = INST_REPORT;
-        tipo = TYPE_SYSCALL;
+        tipo = TYPE_BLOCK_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "SAVE_CHECKPOINT")) {
         nombre = INST_SAVE_CHECKPOINT;
-        tipo = TYPE_SYSCALL;
+        tipo = TYPE_BLOCK_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "LOAD_CHECKPOINT")) {
         nombre = INST_LOAD_CHECKPOINT;
-        tipo = TYPE_SYSCALL;
+        tipo = TYPE_BLOCK_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "DELETE_CHECKPOINT")) {
         nombre = INST_DELETE_CHECKPOINT;
-        tipo = TYPE_SYSCALL;
+        tipo = TYPE_BLOCK_SYSCALL;
     } else if (string_equals_ignore_case(nombre_inst, "INIT_JOB")) {
         nombre = INST_INIT_JOB;
-        tipo = TYPE_SYSCALL;
+        tipo = TYPE_NON_BLOCK_SYSCALL;
     }
 
     t_instruccion *instruccion = crear_instruccion(nombre, tipo);

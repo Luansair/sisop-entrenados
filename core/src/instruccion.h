@@ -42,8 +42,9 @@ typedef enum {
 } nombre_inst;
 
 typedef enum {
-    TYPE_SYSCALL,
     TYPE_BASIC,
+    TYPE_BLOCK_SYS,
+    TYPE_NON_BLOCK_SYS,
     TYPE_TRAINING,
     TYPE_UNKNOWN
 } tipo_inst;
@@ -88,5 +89,6 @@ int obt_str_param_inst(const t_instruccion *inst, orden_parametro orden, char **
 int obt_tipo_param_inst(const t_instruccion *inst, orden_parametro orden, tipo_parametro *tipo);
 
 bool es_syscall(const t_instruccion *inst);
+bool es_syscall_bloqueante(const t_instruccion *inst);
 
 #endif // CORE_INSTRUCCION_H

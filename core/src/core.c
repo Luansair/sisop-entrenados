@@ -1,127 +1,186 @@
 #include "core.h"
-#include "registros.h"
 #include "decodificador.h"
 #include "runner.h"
 
-void context_switch(t_registros *registros, uint32_t *jid) {
-	return;
+
+struct t_core {
+	int id;
+	t_registros *registros;
+	bool run;
+
+	int jid;
+	t_instruction *current_instruction;
+	char *current_instruction_str;  // For logging :/
+	
+	t_core_client *client;
+	t_log *logger;
 }
 
-int main(int argc, char *argv[])
-{
-	signal(SIGINT, liberar_recursos);
+// ========== Internal Functions ==========
 
-	if (argc < 3)
-	{
-		fprintf(stderr, "Uso: %s [Archivo Config] [Identificador]\n", argv[0]);
-		exit(EXIT_FAILURE);
+// Gives the scheduler the current context and requests a new job.
+static int core_yield_to_scheduler(t_core *core, t_motivo motivo) {
+    
+	// If the core has a job, return the context to the scheduler.
+	if (motivo != REASON_START) {
+		t_valores_reg ctx;
+    	obtener_valores_registros(core->registros, &ctx);
+    	core_client_notify_interrupt(core->client, core->jid, ctx, motivo);
+	}
+    // core_client_unlock_pages(core->client, core->jid);
+
+	// Request a new job.
+    int new_jid;
+    t_valores_reg new_ctx;
+    if (core_client_request_job(core->client, &new_jid, &new_ctx) == -1)
+        return -1;
+
+	// Update the context.
+    core->jid = new_jid;
+    actualizar_registros(core->registros, &new_ctx);
+    return 0;
+}
+
+// Checks interrupts without blocking execution.
+static bool core_has_interrupt(t_core *core) {
+	return core_client_poll_interrupt(core->client);
+}
+
+// Gets the next instruction from the placa (memory) and decodes it.
+static int core_fetch_instruction(t_core *core) {
+	uint32_t pc;
+	obtener_valor_registro(core->registros, REG_PC, &pc);
+
+	char *inst_str;
+	if (core_client_request_instruction(core->client, core->jid, pc, &inst_str) == -1)
+		return -1;
+
+	core->current_instruction_str = inst_str;  
+	core->current_instruction = decodificar_instruccion(inst_str);
+
+	return 0;
+}
+
+static t_exec_result core_execute(t_core *core) {
+	if (!core) return EXEC_ERROR;
+	if (!core->current_instruction) return EXEC_ERROR;
+
+	log_info(core->logger, "## JID: %d - Executing instruction: %s", core->jid, core->current_instruction_str);
+
+	if (es_syscall(core->current_instruction)) {
+		log_info(core->logger, "## JID: %d - Instruction is a syscall", core->jid);
+		if (core_client_send_syscall(core->client, core->jid, core->current_instruction) == -1) {
+			log_error(core->logger, "Failed to send syscall to Scheduler for JID: %d", core->jid);
+			return EXEC_ERROR;
+		}
+		if (es_syscall_bloqueante(core->current_instruction)) {
+			log_info(core->logger, "## JID: %d - Syscall is blocking, yielding to scheduler", core->jid);
+			return EXEC_YIELD;
+		}
+		return EXEC_OK;
 	}
 
-	char *path_config = argv[1];
-	identificador_core = argv[2];
+	if (ejecutar_instruccion(core->current_instruction, core->registros) == -1) {
+		log_error(core->logger, "Execution error occurred for instruction: %s", core->current_instruction_str);
+		return EXEC_ERROR;
+	}
+	return EXEC_OK;
+}
 
-	// INICIO CONFIG Y LOGGER (un archivo de log por instancia de Core)
-	config_core = iniciar_config(path_config);
-	leer_config_core(config_core);
+static t_exec_result core_cycle(t_core *core) {
+	if (!core) return EXEC_ERROR;
 
-	char path_logger[128];
-	char nombre_logger[64];
-	snprintf(path_logger, sizeof(path_logger), "core%s.log", identificador_core);
-	snprintf(nombre_logger, sizeof(nombre_logger), "CORE_%s", identificador_core);
+	// Fetch the next instruction.
+	if (core_fetch_instruction(core) == -1) {
+		log_error(core->logger, "Failed to fetch instruction for JID: %d", core->jid);
+		return EXEC_ERROR;
+	}
 
-	logger_core = iniciar_logger(path_logger, nombre_logger, log_level);
+	// Execute the instruction.
+	t_exec_result exec_result = core_execute(core);
 
-	log_info(logger_core, "## Core <%s> iniciado", identificador_core);
+	// Clean up the current instruction.
+	destruir_instruccion(core->current_instruction);
+	core->current_instruction = NULL;
+	free(core->current_instruction_str);
+	core->current_instruction_str = NULL;
 
-	// el Core se conecta contra el Planificador y la Placa,
-	// se identifica con HANDSHAKE en cada una y prueba la serialización con
-	// un paquete de prueba.
-	conectar_con_planificador();
-	conectar_con_placa();
+	// Check for interrupts.
+	if (core_has_interrupt(core)) {
+		log_info(core->logger, "## JID: %d - Interrupt received", core->jid);
+		return EXEC_YIELD;
+	}
 
-	log_info(logger_core, "## Core <%s> listo (Checkpoint 1 completo)", identificador_core);
+	return exec_result;
+}
 
-	// TODO: ciclo de instrucción (Fetch/Decode/Execute/
-	// Check Interrupt), MMU, syscalls, etc. Por ahora se mantiene el proceso
-	// vivo para poder inspeccionar las conexiones ya establecidas.
-	/*
-	enviar_solicitud_job(socket_planificador, identificador_core);
-	t_job_ctx job = recibir_job(socket_planificador);
+// ========== Public Functions ==========
 
-	uint32_t jid = job->id;
-	t_registros registros_core = crear_registros(job->registros);
-	uint32_t pc_core = obtener_valor_registro(registros_core, REG_PC);
+t_core *core_create(int core_id, t_log *logger, t_core_client *client) {
+	if (!logger || !client) return NULL;
 
-	while (1)
-	{
-		bool hay_interrupcion = false;
-		bool es_syscall = false;
-		bool es_syscall_bloqueante = false;
-		bool finalizo = false;
+	t_core *core = malloc(sizeof(t_core));
+	if (!core) return NULL;
 
-		// Podrian ser funciones de conexiones.h
-		enviar_solicitud_instruccion(socket_placa, identificador_core, jid, pc_core);
-		char *instruccion = recibir_instruccion(socket_placa);
-		if (instruccion) 
-		{
-			// Decode -> Se puede usar enums e unions
-			t_instruccion instruccion_decodificada = decodificar_instruccion(instruccion);
+	core->registros = registros_create();
+	if (!core->registros) {
+		free(core);
+		return NULL;
+	}
 
-			es_syscall = es_syscall(&instruccion_decodificada);
-			ejecutar_instruccion(&instruccion_decodificada, &registros_core); 
+	core->client = client;
 
+	core->id = core_id;
+	core->jid = -1;
+	core->current_instruction = NULL;
+	core->current_instruction_str = NULL;
+	core->logger = logger;
+	core->run = false;
+
+	return core;
+}
+
+int core_run(t_core *core) {
+	if (!core) return -1;
+
+	if (core_yield_to_scheduler(core, REASON_START) == -1) {
+		log_error(core->logger, "Failed to get starting job from Scheduler");
+		return -1;
+	}
+	core->run = true;
+
+    while (core->run) {
+		t_exec_result r = core_cycle(core);
+
+		switch (r) {
+			case EXEC_OK: continue;
+			case EXEC_YIELD:
+			case EXEC_EXIT:
+				if (core_request_new_job(core, r == EXEC_EXIT ? REASON_EXIT : REASON_YIELD) == -1) {
+					log_error(core->logger, "Failed to get new job from Scheduler");
+					return -1;
+				}
+				continue;
+			case EXEC_ERROR:
+				log_error(core->logger, "Execution error occurred");
+				return -1;
 		}
-
-		if (es_syscall) {
-
-			enviar_solicitud_syscall(socket_planificador, identificador_core, jid, "Una syscall");
-			es_syscall_bloqueante = recibir_respuesta_syscall(socket_planificador);
-		}
-
-		// Check Interrupt, se puede verificar buffer del socket. Operacion no bloqueante
-		// Podria ser una funcion de conexiones.h, chequea si hay datos a recibir en el buffer del socket.
-		hay_interrupcion = se_reciben_datos(socket_planificador);  
-		
+	}
 	
-        if (hay_interrupcion || es_syscall_bloqueante)
-        {
-			//agregado fd
-            t_motivo_devolucion motivo;
-            if (es_syscall_bloqueante)
-                motivo = MOTIVO_SYSCALL_BLOQUEANTE;
-            else
-                motivo = MOTIVO_QUANTUM;   // o MOTIVO_EXIT si la instrucción fue EXIT
+	return 0;
+}
 
-            enviar_contexto(socket_planificador, identificador_core, jid,
-                            registros_core, pc_core, motivo);
+void core_stop(t_core *core) {
+	if (!core) return;
+	core->run = false;
+}
 
-		// fin agregado fd
+void core_destroy(t_core *core) {
+	if (!core) return;
 
-		// Solo por fin de quantum para esta entrega o Syscall EXIT.
-
-	//		interrupcion = recibir_interrupcion(socket_planificador);  // Operacion bloqueante
-	// se quito linea anterior ya que:
-	// El problema es que recibir_interrupcion es bloqueante (lee del socket). Y este if se dispara por dos motivos distintos:
-    // Fin de quantum → el Planificador sí te manda un paquete INTERRUPCION. 
-	// Tenés que recibirlo.
-    // Syscall bloqueante (ej: LOAD_BATCH) → el Planificador no te manda ninguna interrupción. 
-	// Vos le avisaste que ibas a bloquear, él ya lo sabe, 
-	// y está esperando el contexto. No hay nada que recibir.
-	// Entonces, cuando el if se entra por syscall bloqueante, tu Core queda colgado en recibir_interrupcion esperando un paquete que nunca va a llegar. Deadlock.
-			// Podrian ser funciones de conexiones.h
-			// INTERRUPT podria ser un enum: t_interrupt_type { INTERRUPT, SYSCALL }
-			enviar_contexto(socket_planificador, identificador_core, jid, registros_core, MOTIVO_INTERRUPCION);
-			recibir_confirmacion_contexto(socket_planificador);  // Se puede asumir que siempre funciona o logear error
-
-			enviar_solicitud_job(socket_planificador, identificador_core);
-			t_job_ctx job = recibir_job(socket_planificador);
-
-			// Context Switch
-			jid = job->id;
-			actualizar_registros(&registros_core, job->registros);
-			pc_core = obtener_valor_registro(registros_core, REG_PC);
-		}
-	}
-	*/
-	return EXIT_SUCCESS;
+	registros_destroy(core->registros);
+	core_client_destroy(core->client);
+	destruir_instruccion(core->current_instruction);
+	free(core->current_instruction_str);
+	free(core);
 }

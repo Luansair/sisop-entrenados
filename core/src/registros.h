@@ -19,7 +19,7 @@ typedef enum nombre_registro {
 
 
 // Valores de los registros, utilizados para actualizar el estado de un proceso y obtener el contexto.
-typedef struct {
+typedef struct t_valores_reg {
     uint32_t v[CANT_REGISTROS];
 } t_valores_reg;
 

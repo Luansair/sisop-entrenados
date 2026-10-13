@@ -7,6 +7,5 @@
 #include <stdbool.h>
 
 t_instruccion *decodificar_instruccion(char *linea);
-bool es_syscall(const t_instruccion *inst);
 
 #endif  // CORE_DECODIFICADOR_H

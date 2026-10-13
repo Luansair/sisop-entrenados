@@ -119,5 +119,10 @@ int obt_tipo_param_inst(const t_instruccion *inst, orden_parametro orden, tipo_p
 
 bool es_syscall(const t_instruccion *inst) {
     if (!inst) return false;
-    return inst->tipo == TYPE_SYSCALL;
+    return inst->tipo == TYPE_BLOCK_SYS || inst->tipo == TYPE_NON_BLOCK_SYS;
+}
+
+bool es_syscall_bloqueante(const t_instruccion *inst) {
+    if (!inst) return false;
+    return inst->tipo == TYPE_BLOCK_SYS;
 }
