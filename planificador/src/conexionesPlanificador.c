@@ -65,22 +65,20 @@ void *atender_cliente_core(void *arg)
 			recibir_mensaje_de_prueba(logger_planificador, fd_conexion);
 			break;
 
+		case SOLICITUD_JOB:
+			registrar_core_libre(fd_conexion, identificador_core);
+			break;
+
+		case DEVOLUCION_CONTEXTO:
+			manejar_devolucion_contexto(fd_conexion);
+			break;
+
 		case -1:
 			log_info(logger_planificador, "## Se desconectó el Core <%s> - FD: <%d>",
 					 identificador_core ? identificador_core : "desconocido", fd_conexion);
 			free(identificador_core);
 			liberar_conexion(fd_conexion);
 			pthread_exit(NULL);
-		
-		// agregado fd
-		case SOLICITUD_JOB:
-            registrar_core_libre(fd_conexion, identificador_core);
-            break;
-
-        case DEVOLUCION_CONTEXTO:
-            manejar_devolucion_contexto(fd_conexion);
-            break;
-		//fin agregado fd
 
 		default:
 			log_warning(logger_planificador, "## Operación desconocida <%d> recibida del Core", cod_op);
@@ -88,124 +86,69 @@ void *atender_cliente_core(void *arg)
 		}
 	}
 
-	// agregado fd
+	return NULL;
+}
 
 void registrar_core_libre(int fd_core, const char *id_core)
 {
-    log_info(logger_planificador,
-             "## Core <%s> disponible - FD: <%d>", id_core, fd_core);
+	log_info(logger_planificador, "## Core <%s> disponible - FD: <%d>", id_core, fd_core);
 
-    pthread_mutex_lock(&mutex_cola_cores_libres);
-    int *fd_ptr = malloc(sizeof(int));
-    *fd_ptr = fd_core;
-    queue_push(cola_cores_libres, fd_ptr);
-    pthread_mutex_unlock(&mutex_cola_cores_libres);
-
-    sem_post(&sem_cores_libres);
+	int *fd_ptr = malloc(sizeof(int));
+	*fd_ptr = fd_core;
+	agregar_a_lista(cola_cores_libres, fd_ptr);
 }
 
 void enviar_job_a_core(int fd_core, t_pcb *pcb)
 {
-    // Serializar JID + contexto y enviar con el opcode correspondiente
-    t_paquete *paquete = crear_paquete(ENVIAR_JOB);
-    
-    agregar_a_paquete(paquete, &pcb->jid, sizeof(uint32_t));
-	// si estan mandando una estructura entera, hay error por padding
-    agregar_a_paquete(paquete, &pcb->contexto, sizeof(t_contexto_ejecucion));
-    enviar_paquete(paquete, fd_core);
-    eliminar_paquete(paquete);
+	enviar_job(fd_core, pcb->jid, &pcb->contexto, pcb->path_pseudocodigo);
 }
 
-void enviar_interrupcion(int fd_core, uint32_t jid, t_motivo_devolucion motivo)
-{
-    t_paquete *paquete = crear_paquete(INTERRUPCION);
-    agregar_a_paquete(paquete, &jid, sizeof(uint32_t)); // esta ok
-    // No hay paddin, ya que es un numero.
-    agregar_a_paquete(paquete, &motivo, sizeof(t_motivo_devolucion));
-    enviar_paquete(paquete, fd_core);
-    eliminar_paquete(paquete);
-}
-
-	// fin agregado fd
-
-	// comienzo agregado fd
 void manejar_devolucion_contexto(int fd_core)
 {
-    uint32_t jid;
-    t_contexto_ejecucion ctx;
-    t_motivo_devolucion motivo;
+	uint32_t jid;
+	t_contexto_ejecucion contexto;
+	t_motivo_devolucion motivo;
 
-    recibir_contexto(fd_core, &jid, &ctx, &motivo);
+	recibir_devolucion_contexto(fd_core, &jid, &contexto, &motivo);
 
-    t_pcb *pcb = buscar_pcb(jid);
-    if (pcb == NULL) return;
+	t_pcb *pcb = buscar_pcb(jid);
+	if (pcb == NULL)
+		return;
 
-    pcb->contexto = ctx;
+	pcb->contexto = contexto;
 
-    pthread_mutex_lock(&mutex_exec);
-    job_en_exec_actual = NULL;
-	    pthread_mutex_unlock(&mutex_exec);
+	pthread_mutex_lock(&mutex_exec);
+	if (job_en_exec_actual == pcb)
+		job_en_exec_actual = NULL;
+	pthread_mutex_unlock(&mutex_exec);
 
-    registrar_core_libre(fd_core, "?");
+	registrar_core_libre(fd_core, "?");
 
-    switch (motivo)
-    {
-    case MOTIVO_QUANTUM:
-        pcb->estado = READY;
-        pthread_mutex_lock(&mutex_ready);
-        queue_push(cola_ready, pcb);
-        pthread_mutex_unlock(&mutex_ready);
+	switch (motivo)
+	{
+	case MOTIVO_QUANTUM:
+		pcb->estado = READY;
+		agregar_a_lista(cola_ready, pcb);
 
-        log_info(logger_planificador,
-                 "## (%u) Pasa del estado EXEC al estado READY", jid);
+		log_info(logger_planificador,
+				 "## (%u) Pasa del estado EXEC al estado READY", jid);
+		break;
 
-        sem_post(&sem_jobs_ready);
-        break;
+	case MOTIVO_EXIT:
+		finalizar_job(pcb);
+		break;
 
-    case MOTIVO_EXIT:
-        pcb->estado = EXIT;
-        pcb->tiempo_fin = time(NULL);
+	case MOTIVO_SYSCALL_BLOQUEANTE:
+	case MOTIVO_PAGE_FAULT:
+		// Checkpoint 2 no genera estos motivos todavía (sin syscalls ni
+		// MMU); se deja resuelto para cuando el Core real los dispare.
+		pcb->estado = BLOCKED;
+		agregar_a_lista(cola_blocked, pcb);
 
-        pthread_mutex_lock(&mutex_exit);
-        queue_push(cola_exit, pcb);
-		        pthread_mutex_unlock(&mutex_exit);
+		log_info(logger_planificador,
+				 "## (%u) Pasa del estado EXEC al estado BLOCKED", jid);
 
-        log_info(logger_planificador,
-                 "## (%u) Pasa del estado EXEC al estado EXIT", jid);
-
-        log_info(logger_planificador,
-                 "## (%u) finalizó su ejecución con motivo de EXIT. "
-                 "Estadísticas: ...", jid);
-
-        liberar_cupo_multiprogramacion();
-        break;
-
-    case MOTIVO_SYSCALL_BLOQUEANTE:
-        pcb->estado = BLOCKED;
-        pthread_mutex_lock(&mutex_blocked);
-        queue_push(cola_blocked, pcb);
-        pthread_mutex_unlock(&mutex_blocked);
-
-        log_info(logger_planificador,
-                 "## (%u) Pasa del estado EXEC al estado BLOCKED", jid);
-
-        liberar_cupo_multiprogramacion();
-        break;
-	    case MOTIVO_PAGE_FAULT:
-        // Check 3
-        pcb->estado = BLOCKED;
-        pthread_mutex_lock(&mutex_blocked);
-        queue_push(cola_blocked, pcb);
-        pthread_mutex_unlock(&mutex_blocked);
-
-        log_info(logger_planificador,
-                 "## (%u) Pasa del estado EXEC al estado BLOCKED", jid);
-
-        liberar_cupo_multiprogramacion();
-        break;
-    }
-}
-
-	// fin agregado fd
-	
+		liberar_cupo_multiprogramacion();
+		break;
+	}
 }

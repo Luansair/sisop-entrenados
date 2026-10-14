@@ -24,37 +24,26 @@ int socket_storage = -1;
 int socket_escucha_core = -1;
 pthread_t hilo_servidor_core;
 
-// agregado fd
-// ---- NUEVO: Colas de estado ----
-t_queue *cola_new;
-t_queue *cola_ready;
-t_queue *cola_blocked;
-t_queue *cola_exit;
+// ------------------------------ PLANIFICACIÓN (Checkpoint 2) ------------------------------
 
-pthread_mutex_t mutex_new;
-pthread_mutex_t mutex_ready;
-pthread_mutex_t mutex_blocked;
-pthread_mutex_t mutex_exit;
+// Colas de estado y de Cores libres (ver monitoresListas.h: ya incluyen su
+// propio mutex y semáforo de cantidad de elementos).
+t_lista_con_semaforos *cola_new;
+t_lista_con_semaforos *cola_ready;
+t_lista_con_semaforos *cola_blocked;
+t_lista_con_semaforos *cola_exit;
+t_lista_con_semaforos *cola_cores_libres;
 
-// ---- NUEVO: Coordinación Core ↔ Planificador ----
-pthread_mutex_t mutex_cola_cores_libres;
-t_queue *cola_cores_libres;
+// Diccionario JID -> t_pcb* (ver monitoresDiccionarios.h).
+t_diccionario_con_semaforos *pcbs_por_jid;
 
-sem_t sem_jobs_ready;
-sem_t sem_cores_libres;
-
-// ---- NUEVO: Contador de grado de multiprogramación ----
-int jobs_en_sistema = 0;
-
-// ---- NUEVO: Job actualmente en EXEC (para el timer del quantum) ----
+// Job actualmente en EXEC (para el timer del quantum).
 t_pcb *job_en_exec_actual = NULL;
 pthread_mutex_t mutex_exec;
 
-// ---- NUEVO: diccionario para búsqueda rápida por JID ----
-t_dictionary *pcbs_por_jid;
-pthread_mutex_t mutex_pcbs_por_jid;
-
-// fin agregado fd
+// Cantidad de Jobs admitidos en el sistema, para respetar el grado de multiprogramación.
+int jobs_en_sistema = 0;
+pthread_mutex_t mutex_multiprogramacion;
 
 void leer_config_planificador(t_config *config)
 {
@@ -88,29 +77,19 @@ void liberar_recursos(int signal)
 	liberar_conexion(socket_storage);
 	liberar_conexion(socket_escucha_core);
 
-	// --- Diccionario de PCBs ---
-    pthread_mutex_lock(&mutex_pcbs_por_jid);
-    dictionary_destroy_and_destroy_elements(pcbs_por_jid, free);
-    pthread_mutex_unlock(&mutex_pcbs_por_jid);
-	// --- Colas ---
-    queue_destroy(cola_new);
-    queue_destroy(cola_ready);
-    queue_destroy(cola_blocked);
-    queue_destroy(cola_exit);
-    queue_destroy(cola_cores_libres);
+	// --- Diccionario de PCBs (dueño de la memoria de cada t_pcb) ---
+    destruir_diccionario(pcbs_por_jid, destruir_pcb);
 
-    // --- Mutex ---
-    pthread_mutex_destroy(&mutex_new);
-    pthread_mutex_destroy(&mutex_ready);
-    pthread_mutex_destroy(&mutex_blocked);
-    pthread_mutex_destroy(&mutex_exit);
-    pthread_mutex_destroy(&mutex_cola_cores_libres);
+	// --- Colas de estado (sólo contienen punteros ya liberados arriba) ---
+    destruir_lista_con_semaforos(cola_new);
+    destruir_lista_con_semaforos(cola_ready);
+    destruir_lista_con_semaforos(cola_blocked);
+    destruir_lista_con_semaforos(cola_exit);
+    destruir_lista_con_semaforos(cola_cores_libres);
+
+    // --- Mutex propios ---
     pthread_mutex_destroy(&mutex_exec);
-    pthread_mutex_destroy(&mutex_pcbs_por_jid);
-
-    // --- Semáforos ---
-    sem_destroy(&sem_jobs_ready);
-    sem_destroy(&sem_cores_libres);
+    pthread_mutex_destroy(&mutex_multiprogramacion);
 
     // --- Config y logger ---
     config_destroy(config_planificador);

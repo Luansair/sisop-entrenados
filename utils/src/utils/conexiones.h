@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdbool.h>
 #include <commons/log.h>
 #include <commons/string.h>
 #include <commons/config.h>
@@ -11,6 +12,7 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <netdb.h>
+#include <poll.h>
 #include "shared.h"
 
 // --------------------------- CLIENTE -------------------------------
@@ -68,24 +70,57 @@ void recibir_mensaje_de_prueba(t_log *logger, int fd_conexion);
 
 // --------------------------- CORE y SCHED -------------------------------
 
-typedef struct t_job_ctx t_job_ctx;
+/**
+ * @brief El Core le pide un Job al Planificador (sin más payload que el
+ * op_code: el Planificador ya identifica al Core por el fd de la conexión).
+ */
+void enviar_solicitud_job(int fd_planificador);
 
-struct t_job_ctx {
-    uint32_t id;
-    uint32_t registros[14];
-};
-/*
-void enviar_solicitud_job(int socket_sched, int id_core);
-t_job_ctx recibir_job(int socket_sched);
-enviar_solicitud_instruccion(int socket_placa, int id_core, uint32_t jid, uint32_t pc_core);
-char* recibir_instruccion(int socket_placa);
-void enviar_solicitud_syscall(int socket_sched, int id_core, uint32_t jid, char *syscall);
-bool recibir_respuesta_syscall(int socket_sched);
-bool se_reciben_datos(int socket_sched);
-char* recibir_interrupcion(int socket_sched);
-void enviar_contexto(int socket_sched);
-bool recibir_confirmacion_contexto(int socket_sched);
-*/
+/**
+ * @brief El Planificador le asigna un Job a un Core: le manda el JID, su
+ * contexto de ejecución y el path del pseudocódigo a ejecutar.
+ *
+ * El path viajando acá es una simplificación del Checkpoint 2 (todavía no
+ * hay Placa/MMU): en el diseño final el Core pediría cada instrucción a la
+ * Placa por PC, no tendría el archivo completo de antemano.
+ */
+void enviar_job(int fd_core, uint32_t jid, const t_contexto_ejecucion *contexto, const char *path_pseudocodigo);
+
+/**
+ * @brief Lado Core de enviar_job(). Devuelve false si la conexión se cerró.
+ * *path_pseudocodigo queda reservado con malloc, el llamador debe hacer free.
+ */
+bool recibir_job(int fd_core, uint32_t *jid, t_contexto_ejecucion *contexto, char **path_pseudocodigo);
+
+/**
+ * @brief El Core le devuelve al Planificador el contexto actualizado de un
+ * Job al liberar el Core (fin de quantum, EXIT, syscall bloqueante, etc).
+ */
+void enviar_devolucion_contexto(int fd_planificador, uint32_t jid, const t_contexto_ejecucion *contexto, t_motivo_devolucion motivo);
+
+/**
+ * @brief Lado Planificador de enviar_devolucion_contexto().
+ */
+void recibir_devolucion_contexto(int fd_core, uint32_t *jid, t_contexto_ejecucion *contexto, t_motivo_devolucion *motivo);
+
+/**
+ * @brief El Planificador le avisa a un Core que debe desalojar al Job que
+ * está ejecutando (hoy sólo se usa para fin de Quantum).
+ */
+void enviar_interrupcion(int fd_core, uint32_t jid, t_motivo_devolucion motivo);
+
+/**
+ * @brief Lado Core de enviar_interrupcion(). Devuelve false si la conexión
+ * se cerró.
+ */
+bool recibir_interrupcion(int fd_planificador, uint32_t *jid, t_motivo_devolucion *motivo);
+
+/**
+ * @brief Chequea de forma NO bloqueante si hay datos para leer en el socket
+ * (usado por el Core para detectar una Interrupción en medio del ciclo de
+ * instrucción sin quedarse bloqueado esperándola).
+ */
+bool hay_datos_pendientes(int fd);
 
 void liberar_conexion(int socket_cliente);
 

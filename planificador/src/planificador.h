@@ -14,12 +14,8 @@
 #include "../../utils/src/utils/monitoresListas.h"
 #include "../../utils/src/utils/monitoresDiccionarios.h"
 
-// agregado fd
 #include <semaphore.h>
 #include <time.h>
-#include <commons/collections/queue.h>
-#include <commons/collections/dictionary.h>
-// fin agregado fd
 
 // ------------------------------ CONFIG ------------------------------
 
@@ -83,52 +79,60 @@ void *atender_cliente_core(void *arg);
  */
 void liberar_recursos(int signal);
 
-//agregado fd
-// copia de todos los registros del Core inicializados 
-// en 0 al momento de crear el Job
+// ------------------------------ MODELO DE JOBS ------------------------------
 
 typedef enum { NEW, READY, EXEC, BLOCKED, EXIT } t_estado_job;
 
-typedef struct {
-    uint32_t pc;
-    uint32_t p0, p1, p2, p3, p4, p5;
-    uint32_t ax, bx, cx, dx;
-    uint32_t e1, e2, e3;
-} t_contexto_ejecucion;
-
+// Por cada Job del sistema se guarda su contexto de ejecución (copia de
+// todos los registros del Core), su estado y timestamps para estadísticas.
 typedef struct {
     uint32_t jid;
     t_estado_job estado;
     t_contexto_ejecucion contexto;
+    char *path_pseudocodigo;
     time_t tiempo_llegada;
     time_t tiempo_inicio_exec;
     time_t tiempo_fin;
 } t_pcb;
 
+// ------------------------------ ESTRUCTURAS DE PLANIFICACIÓN ------------------------------
 
-typedef enum {
-    MOTIVO_QUANTUM,
-    MOTIVO_EXIT,
-    MOTIVO_SYSCALL_BLOQUEANTE,
-    MOTIVO_PAGE_FAULT
-} t_motivo_devolucion;
+// Colas de estado (NEW/READY/BLOCKED/EXIT) y de Cores libres, implementadas
+// con los monitores de lista del proyecto (ver utils/monitoresListas.h):
+// sacar_de_lista() bloquea automáticamente hasta que haya un elemento, por
+// lo que reemplazan cola + mutex + semáforo manuales.
+extern t_lista_con_semaforos *cola_new;
+extern t_lista_con_semaforos *cola_ready;
+extern t_lista_con_semaforos *cola_blocked;
+extern t_lista_con_semaforos *cola_exit;
+extern t_lista_con_semaforos *cola_cores_libres;
 
-pcbs_por_jid = dictionary_create();
-pthread_mutex_init(&mutex_pcbs_por_jid, NULL)
+// Diccionario JID -> t_pcb* para búsqueda rápida (ver utils/monitoresDiccionarios.h).
+extern t_diccionario_con_semaforos *pcbs_por_jid;
+
+// Job actualmente en EXEC (lo necesita el timer de quantum para saber si,
+// al vencer, el Job sigue siendo el mismo o ya se liberó por otro motivo).
+extern t_pcb *job_en_exec_actual;
+extern pthread_mutex_t mutex_exec;
+
+// Cantidad de Jobs admitidos en el sistema (NEW ya consumido), para respetar
+// el grado de multiprogramación.
+extern int jobs_en_sistema;
+extern pthread_mutex_t mutex_multiprogramacion;
 
 void planificar_largo_plazo(void);
 void liberar_cupo_multiprogramacion(void);
+void crear_job_inicial(const char *path_job_inicial);
+void finalizar_job(t_pcb *pcb);
+void destruir_pcb(void *elemento);
+t_pcb *buscar_pcb(uint32_t jid);
+
 void *planificador_corto_plazo(void *arg);
-t_pcb *seleccionar_siguiente_job(void);
-void lanzar_timer_quantum(t_pcb *pcb, int fd_core);
+void lanzar_timer_quantum(uint32_t jid, int fd_core);
 void *timer_quantum(void *arg);
+
 void registrar_core_libre(int fd_core, const char *id_core);
 void manejar_devolucion_contexto(int fd_core);
-t_pcb *buscar_pcb(uint32_t jid);
 void enviar_job_a_core(int fd_core, t_pcb *pcb);
-void enviar_interrupcion(int fd_core, uint32_t jid, t_motivo_devolucion motivo);
-void crear_job_inicial(const char *path_job_inicial);
-
-// fin agregado fd
 
 #endif

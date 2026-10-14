@@ -27,7 +27,13 @@ typedef enum
 	ERROR,
 	HANDSHAKE,
 	MENSAJE,
-	MENSAJE_PRUEBA
+	MENSAJE_PRUEBA,
+
+	// Checkpoint 2: protocolo de planificación Core <-> Planificador.
+	SOLICITUD_JOB,
+	ENVIAR_JOB,
+	DEVOLUCION_CONTEXTO,
+	INTERRUPCION
 
 } op_code;
 
@@ -42,6 +48,30 @@ typedef struct
 	op_code codigo_operacion;
 	t_buffer *buffer;
 } t_paquete;
+
+/*
+ * Motivo por el cual un Core devuelve el contexto de un Job al Planificador
+ * (fin de quantum, EXIT, syscall bloqueante o page fault).
+ */
+typedef enum
+{
+	MOTIVO_QUANTUM,
+	MOTIVO_EXIT,
+	MOTIVO_SYSCALL_BLOQUEANTE,
+	MOTIVO_PAGE_FAULT
+} t_motivo_devolucion;
+
+/*
+ * Cantidad de registros de ejecución de un Job (PC, P0-P5, AX-DX, E1-E3).
+ * Debe coincidir con el enum nombre_registro de core/src/registros.h: el
+ * contexto se serializa/deserializa como bytes crudos en ese mismo orden.
+ */
+#define CANT_REGISTROS_CONTEXTO 14
+
+typedef struct
+{
+	uint32_t registros[CANT_REGISTROS_CONTEXTO];
+} t_contexto_ejecucion;
 
 // ------------------------------------------------------------------
 // Armado / destrucción de paquetes

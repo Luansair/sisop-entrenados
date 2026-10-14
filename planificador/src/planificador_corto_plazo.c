@@ -9,14 +9,12 @@ void *planificador_corto_plazo(void *arg)
 {
     while (1)
     {
-        sem_wait(&sem_jobs_ready);
-        sem_wait(&sem_cores_libres);
-
-        t_pcb *pcb = seleccionar_siguiente_job();
-
-        pthread_mutex_lock(&mutex_cola_cores_libres);
-        int *fd_core = (int *)queue_pop(cola_cores_libres);
-        pthread_mutex_unlock(&mutex_cola_cores_libres);
+        // Ambas llamadas bloquean hasta que haya un Job READY y un Core
+        // libre respectivamente (ver monitoresListas.h).
+        t_pcb *pcb = sacar_de_lista(cola_ready, 0);
+        int *fd_core_ptr = (int *)sacar_de_lista(cola_cores_libres, 0);
+        int fd_core = *fd_core_ptr;
+        free(fd_core_ptr);
 
         pcb->estado = EXEC;
         pcb->tiempo_inicio_exec = time(NULL);
@@ -28,40 +26,31 @@ void *planificador_corto_plazo(void *arg)
         log_info(logger_planificador,
                  "## (%u) Pasa del estado READY al estado EXEC", pcb->jid);
 
-        enviar_job_a_core(*fd_core, pcb);
-        free(fd_core);
+        enviar_job_a_core(fd_core, pcb);
 
         if (strcmp(algoritmo_planificacion, "RR") == 0)
         {
-            lanzar_timer_quantum(pcb, fd_core);
+            lanzar_timer_quantum(pcb->jid, fd_core);
+        }
+        else if (strcmp(algoritmo_planificacion, "HRRN") == 0)
+        {
+            // TODO (próximo checkpoint): calcular prioridad HRRN real.
+            // Por ahora se comporta como FIFO para no bloquear este check.
+            log_warning(logger_planificador,
+                        "## HRRN todavía no está implementado - comportándose como FIFO");
         }
     }
     return NULL;
 }
 
-t_pcb *seleccionar_siguiente_job(void)
-{
-    t_pcb *pcb = NULL;
-
-    pthread_mutex_lock(&mutex_ready);
-    if (!queue_is_empty(cola_ready))
-    {
-        pcb = queue_pop(cola_ready);
-    }
-    pthread_mutex_unlock(&mutex_ready);
-
-    return pcb;
-}
-
-void lanzar_timer_quantum(t_pcb *pcb, int fd_core)
+void lanzar_timer_quantum(uint32_t jid, int fd_core)
 {
     t_args_quantum *args = malloc(sizeof(t_args_quantum));
-    args->jid = pcb->jid;
-    free(pcb);
+    args->jid = jid;
     args->fd_core = fd_core;
 
     pthread_t hilo_timer;
-        pthread_create(&hilo_timer, NULL, timer_quantum, args);
+    pthread_create(&hilo_timer, NULL, timer_quantum, args);
     pthread_detach(hilo_timer);
 }
 
@@ -81,7 +70,7 @@ void *timer_quantum(void *arg)
 
     if (!sigue_en_exec)
         return NULL;
-    
+
     log_info(logger_planificador,
              "## (%u) - Desalojado por fin de quantum", jid);
 

@@ -150,6 +150,111 @@ void recibir_mensaje_de_prueba(t_log *logger, int fd_conexion)
 	enviar_ok(fd_conexion);
 }
 
+// --------------------------- CORE y SCHED -------------------------------
+
+void enviar_solicitud_job(int fd_planificador)
+{
+	// Sin payload: se manda sólo el op_code (igual que enviar_ok), porque
+	// del lado Planificador nadie llama a recibir_paquete() para esto y un
+	// t_paquete vacío igual manda un size final que quedaría sin consumir.
+	enviar_op_code(fd_planificador, SOLICITUD_JOB);
+}
+
+void enviar_job(int fd_core, uint32_t jid, const t_contexto_ejecucion *contexto, const char *path_pseudocodigo)
+{
+	t_paquete *paquete = crear_paquete(ENVIAR_JOB);
+	cargar_uint32_a_paquete(paquete, jid);
+	cargar_bytes_a_paquete(paquete, (void *)contexto->registros, sizeof(contexto->registros));
+	cargar_string_a_paquete(paquete, (char *)path_pseudocodigo);
+	enviar_paquete(paquete, fd_core);
+	eliminar_paquete(paquete);
+}
+
+bool recibir_job(int fd_core, uint32_t *jid, t_contexto_ejecucion *contexto, char **path_pseudocodigo)
+{
+	if (recibir_operacion(fd_core) != ENVIAR_JOB)
+		return false;
+
+	t_buffer *buffer = recibir_paquete(fd_core);
+	if (buffer->stream == NULL)
+	{
+		limpiar_buffer(buffer);
+		return false;
+	}
+
+	*jid = recibir_uint32_de_buffer(buffer);
+
+	int size;
+	void *registros = recibir_bytes_de_buffer(buffer, &size);
+	memcpy(contexto->registros, registros, sizeof(contexto->registros));
+	free(registros);
+
+	*path_pseudocodigo = recibir_string_de_buffer(buffer);
+
+	limpiar_buffer(buffer);
+	return true;
+}
+
+void enviar_devolucion_contexto(int fd_planificador, uint32_t jid, const t_contexto_ejecucion *contexto, t_motivo_devolucion motivo)
+{
+	t_paquete *paquete = crear_paquete(DEVOLUCION_CONTEXTO);
+	cargar_uint32_a_paquete(paquete, jid);
+	cargar_bytes_a_paquete(paquete, (void *)contexto->registros, sizeof(contexto->registros));
+	cargar_int_a_paquete(paquete, (int)motivo);
+	enviar_paquete(paquete, fd_planificador);
+	eliminar_paquete(paquete);
+}
+
+void recibir_devolucion_contexto(int fd_core, uint32_t *jid, t_contexto_ejecucion *contexto, t_motivo_devolucion *motivo)
+{
+	t_buffer *buffer = recibir_paquete(fd_core);
+
+	*jid = recibir_uint32_de_buffer(buffer);
+
+	int size;
+	void *registros = recibir_bytes_de_buffer(buffer, &size);
+	memcpy(contexto->registros, registros, sizeof(contexto->registros));
+	free(registros);
+
+	*motivo = (t_motivo_devolucion)recibir_int_de_buffer(buffer);
+
+	limpiar_buffer(buffer);
+}
+
+void enviar_interrupcion(int fd_core, uint32_t jid, t_motivo_devolucion motivo)
+{
+	t_paquete *paquete = crear_paquete(INTERRUPCION);
+	cargar_uint32_a_paquete(paquete, jid);
+	cargar_int_a_paquete(paquete, (int)motivo);
+	enviar_paquete(paquete, fd_core);
+	eliminar_paquete(paquete);
+}
+
+bool recibir_interrupcion(int fd_planificador, uint32_t *jid, t_motivo_devolucion *motivo)
+{
+	if (recibir_operacion(fd_planificador) != INTERRUPCION)
+		return false;
+
+	t_buffer *buffer = recibir_paquete(fd_planificador);
+	if (buffer->stream == NULL)
+	{
+		limpiar_buffer(buffer);
+		return false;
+	}
+
+	*jid = recibir_uint32_de_buffer(buffer);
+	*motivo = (t_motivo_devolucion)recibir_int_de_buffer(buffer);
+
+	limpiar_buffer(buffer);
+	return true;
+}
+
+bool hay_datos_pendientes(int fd)
+{
+	struct pollfd pfd = { .fd = fd, .events = POLLIN };
+	return poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN);
+}
+
 void liberar_conexion(int socket_cliente)
 {
 	if (socket_cliente > 0)

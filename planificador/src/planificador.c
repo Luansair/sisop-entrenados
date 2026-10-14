@@ -25,48 +25,32 @@ int main(int argc, char *argv[])
 	// con un paquete de prueba antes de levantar su propio servidor.
 	conectar_con_placa();
 	conectar_con_storage();
-	
-	// agregado fd
-// ---- NUEVO: inicializar colas ----
-    cola_new     = queue_create();
-    cola_ready   = queue_create();
-    cola_blocked = queue_create();
-    cola_exit    = queue_create();
 
-    pthread_mutex_init(&mutex_new, NULL);
-    pthread_mutex_init(&mutex_ready, NULL);
-    pthread_mutex_init(&mutex_blocked, NULL);
-    pthread_mutex_init(&mutex_exit, NULL);
+	// ---- Estructuras de planificación ----
+	cola_new          = crear_lista_con_semaforos();
+	cola_ready        = crear_lista_con_semaforos();
+	cola_blocked      = crear_lista_con_semaforos();
+	cola_exit         = crear_lista_con_semaforos();
+	cola_cores_libres = crear_lista_con_semaforos();
 
-    // ---- NUEVO: coordinación Core ↔ Planificador ----
-    pthread_mutex_init(&mutex_cola_cores_libres, NULL);
-    cola_cores_libres = queue_create();
-    sem_init(&sem_jobs_ready, 0, 0);
-    sem_init(&sem_cores_libres, 0, 0);
+	pcbs_por_jid = crear_diccionario_con_semaforos();
 
-    // ---- NUEVO: mutex del job en EXEC ----
-    pthread_mutex_init(&mutex_exec, NULL);
+	pthread_mutex_init(&mutex_exec, NULL);
+	pthread_mutex_init(&mutex_multiprogramacion, NULL);
 
-    // ---- NUEVO: crear Job inicial (JID 0) ----
-    crear_job_inicial(path_job_inicial);
+	// ---- Job inicial (JID 0) ----
+	crear_job_inicial(path_job_inicial);
 
-    // ---- NUEVO: hilo de corto plazo ----
-    pthread_t hilo_corto_plazo;
-    pthread_create(&hilo_corto_plazo, NULL, planificador_corto_plazo, NULL);
-    pthread_detach(hilo_corto_plazo);
-
-	// fin agregado fd
-
+	// ---- Hilo de planificación de corto plazo ----
+	pthread_t hilo_corto_plazo;
+	pthread_create(&hilo_corto_plazo, NULL, planificador_corto_plazo, NULL);
+	pthread_detach(hilo_corto_plazo);
 
 	// Servidor multihilo para atender las conexiones entrantes de los Cores.
 	// El bind()/listen() se hacen acá, de forma sincrónica, antes de crear
 	// el hilo que acepta clientes.
 	socket_escucha_core = iniciar_servidor(logger_planificador, puerto_escucha);
 	pthread_create(&hilo_servidor_core, NULL, atender_cores, NULL);
-
-	// TODO: crear el Job inicial (JID 0) a partir de
-	// todo realizado en crear_job_inicial(path_job_inicial).
-	// path_job_inicial, planificación de largo/corto plazo, syscalls, etc.
 
 	pthread_join(hilo_servidor_core, NULL);
 
