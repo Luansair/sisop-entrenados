@@ -1,4 +1,5 @@
 #include "planificador.h"
+#include <errno.h>
 
 /**
  * Intenta admitir Jobs desde NEW a READY mientras haya grado
@@ -40,7 +41,20 @@ void crear_job_inicial(const char *path_job_inicial)
     t_pcb *pcb = calloc(1, sizeof(t_pcb));
     pcb->jid = proximo_jid++;
     pcb->estado = NEW;
-    pcb->path_pseudocodigo = string_duplicate((char *)path_job_inicial);
+    // Se resuelve a ruta absoluta porque este path viaja al Core (ver
+    // enviar_job() en utils/conexiones.c), y el Core puede estar corriendo
+    // desde un directorio de trabajo distinto al del Planificador.
+    char *path_absoluto = realpath(path_job_inicial, NULL);
+    if (path_absoluto == NULL)
+    {
+        log_error(logger_planificador,
+                  "## No se pudo resolver el path del pseudocódigo <%s>: %s",
+                  path_job_inicial, strerror(errno));
+        free(pcb);
+        return;
+    }
+    pcb->path_pseudocodigo = path_absoluto;
+
     // Contexto en cero: todos los registros arrancan en 0 (calloc ya lo hace).
 
     char *clave = uint32_a_string(pcb->jid);
