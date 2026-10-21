@@ -9,14 +9,12 @@
 // Handles the execution cycle of instructions.
 typedef struct t_core t_core;
 
-typedef enum t_exec_result {
-    EXEC_OK,
-    EXEC_YIELD,
-    EXEC_EXIT,
-    EXEC_ERROR
-} t_exec_result;
-
-t_core *core_create(int core_id, t_log *logger, t_core_client *client);
+t_core *core_create(
+    int core_id, 
+    t_log *logger, 
+    t_core_client *client,
+    uint32_t page_size
+);
 void core_destroy(t_core *core);
 
 int core_run(t_core *core);
