@@ -27,34 +27,35 @@ void buffer_clean(t_buffer *buffer);
 
 /**
 * @brief Add size bytes from data to the buffer.
-*
 * This function copies 'size' bytes from 'data' into the buffer,
 * starting at the current write position. If the buffer size
 * is not enough, it resizes it.
-*
 * @param buffer Destination buffer to add the data to.
 * @param data Source of data to add to the buffer.
 * @param size Bytes to add from data to buffer.
-*
 * @return 0 on success or -1 on error (due NULL pointers).
 */
 int buffer_add(t_buffer *buffer, const uint8_t *data, uint32_t size);
 
-int buffer_add_string(t_buffer *buffer, const char *string);
-
 // Guarda size bytes del principio del buffer en la dirección data y avanza el offset
 int buffer_read(t_buffer *buffer, uint8_t *data, uint32_t size);
 
+int buffer_add_string(t_buffer *buffer, const char *string);
 /**
 * @brief Reads a null-terminated string from the buffer.
-*
 * @param buffer Source buffer to read the data from.
-*
 * @return The string read which is dinamically allocated or NULL.
-*
-* @note The caller of this function has to free the string.
+* @note The caller of this function has to free the string. String max size is 1024 bytes.
 */
 char* buffer_read_string(t_buffer *buffer);
+
+int buffer_add_ui8(t_buffer *buffer, uint8_t value);
+int buffer_read_ui8(t_buffer *buffer, uint8_t *value_out);
+
+// Adds a 32-bit (4bytes) unsigned integer to the buffer in network byte order (big-endian).
+int buffer_add_ui32(t_buffer *buffer, uint32_t value);
+// Reads a 32-bit (4bytes) unsigned integer from the buffer in host byte order (little-endian or big-endian depending on the architecture).
+int buffer_read_ui32(t_buffer *buffer, uint32_t *value_out);
 
 // Change the read offset or cursor. Has to be between valid bytes.
 int buffer_seek_read(t_buffer *buffer, uint32_t offset);
