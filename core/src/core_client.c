@@ -1,0 +1,224 @@
+#include "core_client.h"
+
+struct t_core_client {
+    t_connection *conn_sched;
+    t_connection *conn_placa;
+    uint8_t core_id;
+};
+
+// ========= Internal Helper Functions =========
+
+static int buffer_read_values_reg(t_buffer *buffer, t_valores_reg *ctx_out) {
+    if(!buffer || !ctx_out) return -1;
+
+    for (int i = 0; i < CANT_REGISTROS; i++) {
+        uint32_t value;
+        if(buffer_read_ui32(buffer, &value) == -1) return -1;
+        ctx_out->v[i] = value;
+    }
+    return 0;
+}
+
+static int buffer_add_values_reg(t_buffer *buffer, const t_valores_reg *ctx) {
+    if(!buffer || !ctx) return -1;
+
+    for (int i = 0; i < CANT_REGISTROS; i++) {
+        if(buffer_add_ui32(buffer, ctx->v[i]) == -1) return -1;
+    }
+    return 0;
+}
+
+static int buffer_read_phys_mem_frame(t_buffer *buffer, t_phys_mem_frame *frame_out) {
+    if(!buffer || !frame_out) return -1;
+
+    if(buffer_read_ui32(buffer, &frame_out->base_addr) == -1) return -1;
+
+    return 0;
+}
+
+
+// ========= Public API =========
+
+t_core_client *core_client_create(uint8_t core_id ,t_connection *conn_sched, t_connection *conn_placa) {
+    if(!conn_sched || !conn_placa) return NULL;
+
+    t_core_client *client = malloc(sizeof(t_core_client));
+    if(!client) return NULL;
+
+    client->conn_sched = conn_sched;
+    client->conn_placa = conn_placa;
+    client->core_id = core_id;
+    return client;
+}
+
+void core_client_destroy(t_core_client *client) {
+    if(!client) return;
+
+    connection_destroy(client->conn_sched);
+    connection_destroy(client->conn_placa);
+    free(client);
+}
+
+int core_client_request_job(t_core_client *client, int *jid_out, t_valores_reg *ctx_out) {
+    if(!client || !jid_out || !ctx_out) return -1;
+    if (connection_is_closed(client->conn_sched)) return -1;
+
+    t_buffer *buffer = buffer_create(sizeof(client->core_id));
+    if(!buffer) return -1;
+
+    if (buffer_add_ui8(buffer, client->core_id) == -1) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    t_package *pkg_req = package_create(OP_REQUEST_JOB, buffer);
+    if(!pkg_req) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    if(protocol_send_package(client->conn_sched, pkg_req) == -1) {
+        package_destroy(pkg_req);
+        return -1;
+    }
+    package_destroy(pkg_req);
+
+    t_package *pkg_resp = NULL;
+    if(protocol_recv_package(client->conn_sched, &pkg_resp) == -1) {
+        return -1;
+    }
+
+    if(package_get_op_code(pkg_resp) != OP_ASSIGN_JOB) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+
+    t_buffer *buffer = package_get_buffer(pkg_resp);
+    if(!buffer) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+
+    uint32_t jid_net;
+    if(buffer_read_ui32(buffer, &jid_net) == -1) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+    *jid_out = (int)jid_net;
+
+    // Read the context values from the buffer
+    if(buffer_read_values_reg(buffer, ctx_out) == -1) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+
+    package_destroy(pkg_resp);
+    return 0;
+}
+
+int core_client_notify_interrupt(
+    t_core_client *client,
+    int jid,
+    t_motivo motivo,
+    t_valores_reg ctx) {
+    if (!client) return -1;
+    if (connection_is_closed(client->conn_sched)) return -1;
+
+    if (jid < 0) return -1;
+    if (motivo >= reason_count) return -1;
+
+    t_buffer *buffer = buffer_create(sizeof(jid) + sizeof(ctx) + sizeof(motivo));
+    if (!buffer) return -1;
+
+    if (buffer_add_ui32(buffer, (uint32_t)jid) == -1) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    if (buffer_add_ui8(buffer, (uint8_t)motivo) == -1) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    if (buffer_add_values_reg(buffer, &ctx) == -1) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    t_package *pkg = package_create(OP_NOTIFY_INTERRUPT, buffer);
+    if (!pkg) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    if (protocol_send_package(client->conn_sched, pkg) == -1) {
+        package_destroy(pkg);
+        return -1;
+    }
+    
+    package_destroy(pkg);
+
+    return 0;
+}
+
+page_result_t core_client_request_page_frame(
+    t_core_client *client,
+    int jid,
+    uint32_t page_number,
+    t_phys_mem_frame *frame_out) {
+    if (!client || !frame_out) return PAGE_ERROR;
+    if (connection_is_closed(client->conn_placa)) return PAGE_ERROR;
+
+    page_result_t result = PAGE_OK;
+
+    t_buffer *buffer = buffer_create(sizeof(jid) + sizeof(page_number));
+    if (!buffer) return PAGE_ERROR;
+
+    if (buffer_add_ui32(buffer, (uint32_t)jid) == -1) {
+        buffer_destroy(buffer);
+        return PAGE_ERROR;
+    }
+
+    if (buffer_add_ui32(buffer, page_number) == -1) {
+        buffer_destroy(buffer);
+        return PAGE_ERROR;
+    }
+
+    t_package *pkg_req = package_create(OP_REQUEST_PAGE_FRAME, buffer);
+    if (!pkg_req) {
+        buffer_destroy(buffer);
+        return PAGE_ERROR;
+    }
+
+    if (protocol_send_package(client->conn_placa, pkg_req) == -1) {
+        package_destroy(pkg_req);
+        return PAGE_ERROR;
+    }
+    
+    package_destroy(pkg_req);
+
+    t_package *pkg_resp = NULL;
+    if (protocol_recv_package(client->conn_placa, &pkg_resp) == -1) {
+        return PAGE_ERROR;
+    }
+
+    if (!pkg_resp) {
+        return PAGE_ERROR;
+    }
+
+    if(package_get_op_code(pkg_resp) != OP_RESPONSE_PAGE_FRAME) {
+        package_destroy(pkg_resp);
+        return PAGE_ERROR;
+    }
+
+    t_buffer *buffer = package_get_buffer(pkg_resp);
+    if(!buffer) {
+        package_destroy(pkg_resp);
+        return PAGE_ERROR;
+    }
+
+    result = buffer_read_phys_mem_frame(buffer, frame_out);
+
+    package_destroy(pkg_resp);
+    return result;
+}
