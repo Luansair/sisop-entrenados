@@ -26,7 +26,7 @@ int actualizar_registros(t_registros *registros, const t_valores_reg *nuevos_val
     return 0;
 }
 
-int obtener_valor_registro(const t_registros *registros, nombre_registro registro, uint32_t *valor) {
+int obtener_valor_registro(const t_registros *registros, reg_name registro, uint32_t *valor) {
     if (!registros || !valor) return -1;
     if (registro >= CANT_REGISTROS) return -1;
 
@@ -35,7 +35,7 @@ int obtener_valor_registro(const t_registros *registros, nombre_registro registr
     return 0;
 }
 
-int setear_valor_registro(t_registros *registros, nombre_registro registro, uint32_t valor) {
+int setear_valor_registro(t_registros *registros, reg_name registro, uint32_t valor) {
     if (!registros) return -1;
     if (registro >= CANT_REGISTROS) return -1;
 
