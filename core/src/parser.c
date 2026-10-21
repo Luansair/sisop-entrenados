@@ -1,4 +1,4 @@
-#include "decodificador.h"
+#include "parser.h"
 #include <commons/string.h>
 #include <stdlib.h>
 
@@ -57,7 +57,7 @@ int agregar_parametro(char *parametro_str, uint8_t orden, t_instruccion *inst) {
     return agr_num_param_inst(inst, (uint32_t) atoi(parametro_str));
 }
 
-t_instruccion *decodificar_instruccion(char *linea) {
+t_instruccion *parse_instruction(char *linea) {
     if (!linea) return NULL;
 
     int cant_param = 0;
@@ -99,31 +99,31 @@ t_instruccion *decodificar_instruccion(char *linea) {
         tipo = TYPE_TRAINING;
     } else if (string_equals_ignore_case(nombre_inst, "ALLOC")) {
         nombre = INST_ALLOC;
-        tipo = TYPE_NON_BLOCK_SYSCALL;
+        tipo = TYPE_NON_BLOCK_SYS;
     } else if (string_equals_ignore_case(nombre_inst, "FREE")) {
         nombre = INST_FREE;
-        tipo = TYPE_NON_BLOCK_SYSCALL;
+        tipo = TYPE_NON_BLOCK_SYS;
     } else if (string_equals_ignore_case(nombre_inst, "LOAD_BATCH")) {
         nombre = INST_LOAD_BATCH;
-        tipo = TYPE_BLOCK_SYSCALL;
+        tipo = TYPE_BLOCK_SYS;
     } else if (string_equals_ignore_case(nombre_inst, "LABEL")) {
         nombre = INST_LABEL;
-        tipo = TYPE_BLOCK_SYSCALL;
+        tipo = TYPE_BLOCK_SYS;
     } else if (string_equals_ignore_case(nombre_inst, "REPORT")) {
         nombre = INST_REPORT;
-        tipo = TYPE_BLOCK_SYSCALL;
+        tipo = TYPE_BLOCK_SYS;
     } else if (string_equals_ignore_case(nombre_inst, "SAVE_CHECKPOINT")) {
         nombre = INST_SAVE_CHECKPOINT;
-        tipo = TYPE_BLOCK_SYSCALL;
+        tipo = TYPE_BLOCK_SYS;
     } else if (string_equals_ignore_case(nombre_inst, "LOAD_CHECKPOINT")) {
         nombre = INST_LOAD_CHECKPOINT;
-        tipo = TYPE_BLOCK_SYSCALL;
+        tipo = TYPE_BLOCK_SYS;
     } else if (string_equals_ignore_case(nombre_inst, "DELETE_CHECKPOINT")) {
         nombre = INST_DELETE_CHECKPOINT;
-        tipo = TYPE_BLOCK_SYSCALL;
+        tipo = TYPE_BLOCK_SYS  ;
     } else if (string_equals_ignore_case(nombre_inst, "INIT_JOB")) {
         nombre = INST_INIT_JOB;
-        tipo = TYPE_NON_BLOCK_SYSCALL;
+        tipo = TYPE_NON_BLOCK_SYS;
     }
 
     t_instruccion *instruccion = crear_instruccion(nombre, tipo);
