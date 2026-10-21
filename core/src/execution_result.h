@@ -4,13 +4,12 @@
 #include "interrupt_reason.h"
 
 typedef enum t_exec_status {
-    EXEC_CONTINUE,
-    EXEC_YIELD,
-    EXEC_EXIT,
-    EXEC_ERROR
+    EXEC_CONTINUE,  // Continue execution normally.
+    EXEC_YIELD,     // Yield execution to the scheduler. The core should request a new job.
+    EXEC_ERROR      // An error ocurred during execution.
 } t_exec_status;
 
-// Contains the status of the execution and the reason of interruption (if any).
+// Contains the status of the execution and the reason of interruption/yield (if any).
 typedef struct t_exec_result {
     t_exec_status status;
     t_motivo reason;

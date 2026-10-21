@@ -15,14 +15,21 @@ typedef enum op_code {
     OP_INTERRUPT    = 0x11,
     OP_SYSCALL_ACK  = 0x12, // Syscall acknowledgment from Scheduler.
 
+    OP_RES_ALLOC = 0x13, // Response to an allocation request from the Scheduler.
+
     // ==== Core -> Scheduler ====
 
-    OP_REQUEST_JOB      = 0x20,
+    OP_REQ_JOB          = 0x20,
     OP_NOTIFY_INTERRUPT = 0x21,
-    OP_SYSCALL          = 0x22,
+    OP_REQ_ALLOC        = 0x22,
 
     // ==== Core -> Placa ====
-    OP_REQUEST_INSTRUCTION = 0x30,
+    OP_REQ_INST     = 0x30,
+    OP_REQ_FRAME    = 0x31,
+
+    // ==== Placa -> Core ====
+    OP_RES_INST     = 0x40,
+    OP_RES_FRAME    = 0x41,
 
     op_code_types  // Operation code limit. Always check against this.
 } op_code;

@@ -28,7 +28,7 @@ static int buffer_add_values_reg(t_buffer *buffer, const t_valores_reg *ctx) {
     return 0;
 }
 
-static int buffer_read_phys_mem_frame(t_buffer *buffer, t_phys_mem_frame *frame_out) {
+static int buffer_read_phys_mem_frame(t_buffer *buffer, t_frame *frame_out) {
     if(!buffer || !frame_out) return -1;
 
     if(buffer_read_ui32(buffer, &frame_out->base_addr) == -1) return -1;
@@ -71,7 +71,7 @@ int core_client_request_job(t_core_client *client, int *jid_out, t_valores_reg *
         return -1;
     }
 
-    t_package *pkg_req = package_create(OP_REQUEST_JOB, buffer);
+    t_package *pkg_req = package_create(OP_REQ_JOB, buffer);
     if(!pkg_req) {
         buffer_destroy(buffer);
         return -1;
@@ -161,64 +161,77 @@ int core_client_notify_interrupt(
     return 0;
 }
 
-page_result_t core_client_request_page_frame(
+int core_client_request_page_frame(
     t_core_client *client,
     int jid,
     uint32_t page_number,
-    t_phys_mem_frame *frame_out) {
-    if (!client || !frame_out) return PAGE_ERROR;
-    if (connection_is_closed(client->conn_placa)) return PAGE_ERROR;
+    t_page_result *result_out,
+    t_frame *frame_out) {
+    if (!client || !frame_out || !result_out) return -1;
+    if (connection_is_closed(client->conn_placa)) return -1;
 
-    page_result_t result = PAGE_OK;
-
+    // Prepare the request package to send to the Placa (memory) module.
     t_buffer *buffer = buffer_create(sizeof(jid) + sizeof(page_number));
-    if (!buffer) return PAGE_ERROR;
+    if (!buffer) return -1;
 
     if (buffer_add_ui32(buffer, (uint32_t)jid) == -1) {
         buffer_destroy(buffer);
-        return PAGE_ERROR;
+        return -1;
     }
 
     if (buffer_add_ui32(buffer, page_number) == -1) {
         buffer_destroy(buffer);
-        return PAGE_ERROR;
+        return -1;
     }
 
-    t_package *pkg_req = package_create(OP_REQUEST_PAGE_FRAME, buffer);
+    t_package *pkg_req = package_create(OP_REQ_FRAME, buffer);
     if (!pkg_req) {
         buffer_destroy(buffer);
-        return PAGE_ERROR;
+        return -1;
     }
 
     if (protocol_send_package(client->conn_placa, pkg_req) == -1) {
         package_destroy(pkg_req);
-        return PAGE_ERROR;
+        return -1;
     }
     
     package_destroy(pkg_req);
 
+    // Wait for the response package from the Placa (memory) module.
     t_package *pkg_resp = NULL;
     if (protocol_recv_package(client->conn_placa, &pkg_resp) == -1) {
-        return PAGE_ERROR;
+        return -1;
     }
 
-    if (!pkg_resp) {
-        return PAGE_ERROR;
-    }
-
-    if(package_get_op_code(pkg_resp) != OP_RESPONSE_PAGE_FRAME) {
+    if(package_get_op_code(pkg_resp) != OP_RES_FRAME) {
         package_destroy(pkg_resp);
-        return PAGE_ERROR;
+        return -1;
     }
 
     t_buffer *buffer = package_get_buffer(pkg_resp);
     if(!buffer) {
         package_destroy(pkg_resp);
-        return PAGE_ERROR;
+        return -1;
     }
 
-    result = buffer_read_phys_mem_frame(buffer, frame_out);
+    uint8_t result_code;
+    if(buffer_read_ui8(buffer, &result_code) == -1) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+    t_page_result result = (t_page_result)result_code;
+    t_frame frame = (t_frame){0}; // Initialize frame to zero
+
+    if (result == PAGE_OK) {
+        if(buffer_read_phys_mem_frame(buffer, &frame) == -1) {
+            package_destroy(pkg_resp);
+            return -1;
+        }
+    }
+    
+    *result_out = result;
+    *frame_out = frame;
 
     package_destroy(pkg_resp);
-    return result;
+    return 0;
 }

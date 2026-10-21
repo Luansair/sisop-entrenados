@@ -94,7 +94,7 @@ static int core_decode(t_core *core) {
 		uint32_t end_logic_addr = raw_logic_addr + size;
 		
 		// Logical addresses are in contiguos pages (no jumping).
-		while (cur_logic_addr < end_logic_addr) {
+		do {
 			uint32_t phys_addr;
 
 			t_page_result page_result = mmu_translate(
@@ -122,7 +122,7 @@ static int core_decode(t_core *core) {
 
 			run_array_add(core->page_runs, page_run);
 			cur_logic_addr += chunk;
-		}
+		} while (cur_logic_addr < end_logic_addr);
 	}
 	return 0;
 }
