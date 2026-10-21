@@ -1,4 +1,4 @@
-#include "runner.h"
+#include "basic_executor.h"
 #include <stddef.h>
 
 int ejecutar_noop(const t_instruccion *inst, t_registros *registros) {
@@ -8,29 +8,15 @@ int ejecutar_noop(const t_instruccion *inst, t_registros *registros) {
     return 0;
 }
 
-int ejecutar_exit(const t_instruccion *inst, t_registros *registros) {
-    if (!inst || !registros) return -1; 
-
-    incrementar_pc(registros);
-    return 0;
-}
-
-int ejecutar_forward(const t_instruccion *inst, t_registros *registros) {
-    if (!inst || !registros) return -1;
-    // Proxima entrega!
-    incrementar_pc(registros);
-    return 0;
-}
-
 int ejecutar_set(const t_instruccion *inst, t_registros *registros) {
     if (!inst || !registros) return -1;
 
-    nombre_registro reg_dest; 
+    reg_name reg_dest; 
     if (obt_reg_param_inst(inst, PARAM_1, &reg_dest) == -1) return -1;
     
     uint32_t valor = 0;
     tipo_parametro tipo_param;
-    nombre_registro reg_param;
+    reg_name reg_param;
 
     obt_tipo_param_inst(inst, PARAM_2, &tipo_param);
     switch (tipo_param) {
@@ -54,13 +40,13 @@ int ejecutar_sum(const t_instruccion *inst, t_registros *registros) {
     uint32_t primer_sumando = 0;
     uint32_t segundo_sumando = 0;
 
-    nombre_registro reg_dest; 
+    reg_name reg_dest; 
     if (obt_reg_param_inst(inst, PARAM_1, &reg_dest) == -1) return -1;
 
     if (obtener_valor_registro(registros, reg_dest, &primer_sumando) == -1) return -1;
 
     tipo_parametro tipo_param;
-    nombre_registro reg_param;
+    reg_name reg_param;
 
     obt_tipo_param_inst(inst, PARAM_2, &tipo_param);
     switch (tipo_param) {
@@ -88,13 +74,13 @@ int ejecutar_sub(const t_instruccion *inst, t_registros *registros) {
     uint32_t primer_sumando = 0;
     uint32_t segundo_sumando = 0;
 
-    nombre_registro reg_dest; 
+    reg_name reg_dest; 
     if (obt_reg_param_inst(inst, PARAM_1, &reg_dest) == -1) return -1;
 
     if (obtener_valor_registro(registros, reg_dest, &primer_sumando) == -1) return -1;
 
     tipo_parametro tipo_param;
-    nombre_registro reg_param;
+    reg_name reg_param;
 
     obt_tipo_param_inst(inst, PARAM_2, &tipo_param);
     switch (tipo_param) {
@@ -120,7 +106,7 @@ int ejecutar_sub(const t_instruccion *inst, t_registros *registros) {
 int ejecutar_jnz(const t_instruccion *inst, t_registros *registros) {
     uint32_t cond = 0;
     uint32_t num_inst;
-    nombre_registro reg_cond;
+    reg_name reg_cond;
 
     if (obt_reg_param_inst(inst, PARAM_1, &reg_cond) == -1) return -1;
 
@@ -137,41 +123,27 @@ int ejecutar_jnz(const t_instruccion *inst, t_registros *registros) {
     return 0;
 }
 
-int ejecutar_init_job(const t_instruccion *inst, t_registros *registros) {
-    incrementar_pc(registros);
-    return 0;
-}
-// TODO : Implementar faltantes.
-// Los que no entren en el checkpoint se pueden quitar de la tabla o bien implementar vacios
-
-t_exec_func exec_table[] = {
+// Dispatch table for basic instruction handlers. Indexed by nombre_inst.
+static t_basic_handler basic_handlers[] = {
     [INST_NOOP] = ejecutar_noop,
-    [INST_EXIT] = ejecutar_exit,
     [INST_SET] = ejecutar_set,
     [INST_SUM] = ejecutar_sum,
     [INST_SUB] = ejecutar_sub,
     [INST_JNZ] = ejecutar_jnz,
-    [INST_FORWARD] = ejecutar_forward,
-    //[INST_BACKWARD] = ejecutar_backward,
-    //[INST_UPDATE] = ejecutar_update,
-    //[INST_ALLOC] = ejecutar_alloc,
-    //[INST_FREE] = ejecutar_free,
-    //[INST_LOAD_BATCH] = ejecutar_load_batch,
-    //[INST_LABEL] = ejecutar_label,
-    //[INST_REPORT] = ejecutar_report,
-    //[INST_SAVE_CHECKPOINT] = ejecutar_save_checkpoint,
-    //[INST_LOAD_CHECKPOINT] = ejecutar_load_checkpoint,
-    //[INST_DELETE_CHECKPOINT] = ejecutar_delete_checkpoint,
-    [INST_INIT_JOB] = ejecutar_init_job
 };
 
-int ejecutar_instruccion(const t_instruccion *inst, t_registros *registros) {
+int execute_basic_inst(const t_instruccion *inst, t_registros *registros) {
     if(!inst || !registros) return -1;
+
+    tipo_inst tipo = TYPE_UNKNOWN;
+    obt_tipo_inst(inst, &tipo);
+
+    if (tipo != TYPE_BASIC) return -1;
 
     nombre_inst nombre_inst = INST_UNKNOWN;
     obt_nombre_inst(inst, &nombre_inst);
 
-    if (nombre_inst >= INST_UNKNOWN || exec_table[nombre_inst] == NULL) return -1;
+    if (nombre_inst >= INST_UNKNOWN || basic_handlers[nombre_inst] == NULL) return -1;
 
-    return exec_table[nombre_inst](inst, registros);
+    return basic_handlers[nombre_inst](inst, registros);
 }
