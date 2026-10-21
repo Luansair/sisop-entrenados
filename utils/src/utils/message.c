@@ -10,25 +10,27 @@ int handshake_req_decode(const t_package *package, t_module_type *module) {
     t_buffer *buffer = package_get_buffer(package);
     if(!buffer) return -1;
 
-    uint32_t req_res_net;
+    uint8_t module_net = MODULE_NONE;
     
-    if(buffer_read(buffer, (uint8_t*)&req_res_net, sizeof(req_res_net)) == -1) return -1;
+    if(buffer_read_ui8(buffer, &module_net) == -1) return -1;
 
-    t_module_type req_module = ntohl(req_res_net);
+    t_module_type req_module = (enum t_module_type)module_net;
+    if (req_module >= module_types) return -1;
 
     *module = req_module;
     return 0;
 }
 
 t_package* handshake_req_encode(t_module_type module) {
-    
-    uint32_t res_net = htonl((uint32_t)module);
+    if (module >= module_types) return NULL;
 
-    t_buffer *buffer = buffer_create(sizeof(res_net));
+    uint8_t module_net = (uint8_t)module;
+
+    t_buffer *buffer = buffer_create(sizeof(module_net));
 
     if(!buffer) return NULL;
 
-    if(buffer_add(buffer, (uint8_t*)&res_net, sizeof(res_net)) == -1) {
+    if(buffer_add_ui8(buffer, module_net) == -1) {
         buffer_destroy(buffer);
         return NULL;
     }
@@ -50,24 +52,27 @@ int handshake_res_decode(const t_package *package, t_handshake_res *res) {
     t_buffer *buffer = package_get_buffer(package);
     if(!buffer) return -1;
 
-    uint32_t handshake_res_net;
+    uint8_t handshake_res_net;
     
-    if(buffer_read(buffer, (uint8_t*)&handshake_res_net, sizeof(handshake_res_net)) == -1) return -1;
+    if(buffer_read_ui8(buffer, &handshake_res_net) == -1) return -1;
 
-    t_handshake_res handshake_res = ntohl(handshake_res_net);
+    t_handshake_res handshake_res = (enum t_handshake_res)handshake_res_net;
+    if (handshake_res >= handshake_res_types) return -1;
 
     *res = handshake_res;
     return 0;
 }
 
 t_package* handshake_res_encode(t_handshake_res res) {
-    uint32_t res_net = htonl((uint32_t)res);
+    if (res >= handshake_res_types) return NULL;
+
+    uint8_t res_net = (uint8_t)res;
 
     t_buffer *buffer = buffer_create(sizeof(res_net));
 
     if(!buffer) return NULL;
 
-    if(buffer_add(buffer, (uint8_t*)&res_net, sizeof(res_net)) == -1) {
+    if(buffer_add_ui8(buffer, res_net) == -1) {
         buffer_destroy(buffer);
         return NULL;
     }
@@ -77,7 +82,7 @@ t_package* handshake_res_encode(t_handshake_res res) {
     if(!package) {
         buffer_destroy(buffer);
         return NULL;
-    };
+    }
 
     return package;
 }
