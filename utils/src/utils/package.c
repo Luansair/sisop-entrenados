@@ -22,7 +22,7 @@ t_package* package_create(op_code operation, t_buffer *buffer)
 }
 
 op_code package_get_op_code(const t_package *package) {
-	if(!package) return -1;
+	if(!package) return OP_NONE;
 	return package->op_code;
 }
 
@@ -46,7 +46,7 @@ int package_serialize(t_package* package, uint8_t** out_data, uint32_t* out_size
 	uint8_t *stream = buffer_get_stream(package->buffer);
 	uint32_t stream_size = buffer_get_size(package->buffer);
 
-	uint32_t wire_opcode = htonl((uint32_t)package->op_code);
+	uint8_t wire_opcode = (uint8_t)package->op_code;
 	uint32_t net_stream_size = htonl(stream_size);
 	uint32_t total_size = sizeof(wire_opcode) + sizeof(uint32_t) + stream_size;
 	uint8_t *serialized_data = malloc(total_size);
@@ -67,7 +67,7 @@ int package_serialize(t_package* package, uint8_t** out_data, uint32_t* out_size
 t_package* package_deserialize(const uint8_t *data, uint32_t size) {
 	if (!data) return NULL;
 
-	uint32_t op_code_net;
+	uint8_t op_code_net;
 	uint32_t payload_size_net;
 	uint32_t offset = 0;
 	uint32_t header_size = sizeof(op_code_net) + sizeof(payload_size_net);
@@ -77,9 +77,9 @@ t_package* package_deserialize(const uint8_t *data, uint32_t size) {
     memcpy(&op_code_net, data + offset, sizeof(op_code_net));
 	offset += sizeof(op_code_net);
 
-	op_code op_code = ntohl(op_code_net);
+	op_code op_code = (enum op_code)op_code_net;
 
-	if (op_code < 0 || op_code >= op_code_types) return NULL;
+	if (op_code >= op_code_types) return NULL;
 
 	memcpy(&payload_size_net, data + offset, sizeof(payload_size_net));
 	offset += sizeof(payload_size_net);

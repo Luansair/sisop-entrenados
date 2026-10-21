@@ -3,18 +3,9 @@
 
 #include <stdint.h>
 #include "buffer.h"
+#include "op_code.h"
 
 static const uint8_t PACKAGE_HEADER_SIZE = sizeof(uint32_t) * 2;
-
-// Operation code
-typedef enum {
-    OP_NONE,      // No operation. 
-    OP_HANDSHAKE_REQ,
-    OP_HANDSHAKE_RES,
-	OP_MESSAGE,
-    OP_JOB,
-    op_code_types  // Operation code limit. Always check against this.
-} op_code;
 
 // Represents an operation and its payload
 typedef struct t_package t_package;
