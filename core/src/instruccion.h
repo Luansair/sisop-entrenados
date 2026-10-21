@@ -19,7 +19,8 @@ typedef enum {
     PARAM_NONE
 } tipo_parametro;
 
-typedef enum {
+// Code Name of the instruction. Useful in a dispatch table.
+typedef enum nombre_inst {
     INST_NOOP,
     INST_EXIT,
     INST_SET,
@@ -41,7 +42,8 @@ typedef enum {
     INST_UNKNOWN
 } nombre_inst;
 
-typedef enum {
+// Type of an instruction.
+typedef enum tipo_inst {
     TYPE_BASIC,
     TYPE_BLOCK_SYS,
     TYPE_NON_BLOCK_SYS,
@@ -49,8 +51,10 @@ typedef enum {
     TYPE_UNKNOWN
 } tipo_inst;
 
-
+// Represents a parameter of an instruction.
 typedef struct t_parametro t_parametro;
+
+// Represents an instruction. It has a name, a type and a number of parameters.
 typedef struct t_instruccion t_instruccion;
 
 // Crea una instruccion con el nombre y tipo especificados. Inicializa todos los parametros como PARAM_NONE.
@@ -90,5 +94,6 @@ int obt_tipo_param_inst(const t_instruccion *inst, orden_parametro orden, tipo_p
 
 bool es_syscall(const t_instruccion *inst);
 bool es_syscall_bloqueante(const t_instruccion *inst);
+bool inst_need_addr_translation(const t_instruccion *inst);
 
 #endif // CORE_INSTRUCCION_H

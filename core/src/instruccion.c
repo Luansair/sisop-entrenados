@@ -2,10 +2,33 @@
 #include <stdlib.h>
 #include <string.h>
 
+// Array indicating whether each instruction requires address translation.
+static const bool needs_addr[] = {
+    [INST_NOOP] = false,
+    [INST_EXIT] = false,
+    [INST_SET] = false,
+    [INST_SUM] = false,
+    [INST_SUB] = false,
+    [INST_JNZ] = false,
+    [INST_FORWARD] = false,
+    [INST_BACKWARD] = false,
+    [INST_UPDATE] = false,
+    [INST_ALLOC] = true,
+    [INST_FREE] = true,
+    [INST_LOAD_BATCH] = true,
+    [INST_LABEL] = true,
+    [INST_REPORT] = true,
+    [INST_SAVE_CHECKPOINT] = true,
+    [INST_LOAD_CHECKPOINT] = true,
+    [INST_DELETE_CHECKPOINT] = false,
+    [INST_INIT_JOB] = false,
+    [INST_UNKNOWN] = false
+};
+
 struct t_parametro {
     tipo_parametro tipo;
     union {
-        nombre_registro nombre_reg;
+        reg_name nombre_reg;
         uint32_t numero;
         char *str;
     } value;
@@ -125,4 +148,10 @@ bool es_syscall(const t_instruccion *inst) {
 bool es_syscall_bloqueante(const t_instruccion *inst) {
     if (!inst) return false;
     return inst->tipo == TYPE_BLOCK_SYS;
+}
+
+bool inst_needs_addr_translation(const t_instruccion *inst) {
+    if (!inst) return false;
+    if (inst->nombre >= INST_UNKNOWN) return false; // Out of bounds check
+    return needs_addr[inst->nombre];
 }
