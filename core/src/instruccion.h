@@ -67,7 +67,7 @@ int obt_tipo_inst(const t_instruccion *inst, tipo_inst *tipo);
 int obt_cant_param_inst(const t_instruccion *inst, uint8_t *cant_parametros);
 
 // Intenta agregar un parametro de tipo registro a la instruccion. Retorna 0 si tuvo exito, -1 si hubo error (inst es NULL o ya tiene MAX_PARAMETROS).
-int agr_reg_param_inst(t_instruccion *inst,  nombre_registro reg);
+int agr_reg_param_inst(t_instruccion *inst, reg_name reg);
 // Intenta agregar un parametro de tipo numero a la instruccion. Retorna 0 si tuvo exito, -1 si hubo error (inst es NULL o ya tiene MAX_PARAMETROS).
 int agr_num_param_inst(t_instruccion *inst, uint32_t num);
 // Intenta agregar un parametro de tipo string a la instruccion. Retorna 0 si tuvo exito, -1 si hubo error (inst es NULL o ya tiene MAX_PARAMETROS).
@@ -94,6 +94,11 @@ int obt_tipo_param_inst(const t_instruccion *inst, orden_parametro orden, tipo_p
 
 bool es_syscall(const t_instruccion *inst);
 bool es_syscall_bloqueante(const t_instruccion *inst);
+bool es_training(const t_instruccion *inst);
+
+/// Determines if the instruction modifies the program counter (PC). 
+/// For example, a jump instruction would return true.
+bool inst_modify_pc(const t_instruccion *inst);
 bool inst_need_addr_translation(const t_instruccion *inst);
 
 #endif // CORE_INSTRUCCION_H

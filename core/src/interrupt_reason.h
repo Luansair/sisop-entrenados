@@ -5,7 +5,6 @@
  * Can be used for other scenarios as well, like error handling.
  */
 typedef enum t_motivo {
-    REASON_START,  // First time the core starts executing a job.
     REASON_EXIT,
     REASON_PAGE_FAULT,
     REASON_SYSCALL_BLOCK,

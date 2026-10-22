@@ -31,6 +31,11 @@ void run_array_destroy(t_page_run_array *array) {
     free(array);
 }
 
+void run_array_clear(t_page_run_array *array) {
+    if (!array) return;
+    array->size = 0;
+}
+
 int run_array_add(t_page_run_array *array, t_page_run run) {
     if (!array) return -1;
 

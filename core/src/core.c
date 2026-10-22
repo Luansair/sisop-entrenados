@@ -3,6 +3,7 @@
 #include "parser.h"
 #include "instruccion.h"
 #include "basic_executor.h"
+#include "syscall_executor.h"
 #include "execution_result.h"
 #include "execution_context.h"
 #include "page_result.h"
@@ -32,35 +33,55 @@ struct t_core {
 
 // ========== Internal Functions ==========
 
-// Gives the scheduler the current context and requests a new job.
-static int core_yield_to_scheduler(t_core *core, t_motivo motivo) {
-    
-	// If the core has a job, return the context to the scheduler.
-	if (motivo != REASON_START) {
-		t_valores_reg ctx;
-    	obtener_valores_registros(core->registros, &ctx);
-    	core_client_notify_interrupt(core->client, core->jid, motivo, ctx);
+/// Cleans up the current instruction and resets the page runs array.
+void core_cleanup(t_core *core) {
+	if (!core) return;
+
+	if (core->current_instruction) {
+		destruir_instruccion(core->current_instruction);
+		core->current_instruction = NULL;
 	}
-    // core_client_unlock_pages(core->client, core->jid);
 
-	// Request a new job.
-    int new_jid;
-    t_valores_reg new_ctx;
-    if (core_client_request_job(core->client, &new_jid, &new_ctx) == -1)
-        return -1;
+	if (core->current_instruction_str) {
+		free(core->current_instruction_str);
+		core->current_instruction_str = NULL;
+	}
 
-	// Update the context.
-    core->jid = new_jid;
-    actualizar_registros(core->registros, &new_ctx);
-    return 0;
+	run_array_clear(core->page_runs);
+}
+
+/// Requests a new job from the scheduler and updates the core's context.
+int core_request_job(t_core *core) {
+	if (!core || !core->client) return -1;
+
+	int new_jid;
+	t_valores_reg new_ctx;
+	if (core_client_request_job(core->client, &new_jid, &new_ctx) == -1)
+		return -1;
+
+	core->jid = new_jid;
+	actualizar_registros(core->registros, &new_ctx);
+	return 0;
+}
+
+// Gives the scheduler the current context and requests a new job.
+int core_yield_to_scheduler(t_core *core, t_motivo motivo) {
+    
+	t_valores_reg ctx;
+	obtener_valores_registros(core->registros, &ctx);
+	core_client_notify_interrupt(core->client, core->jid, motivo, ctx);
+	// core_client_unlock_pages(core->client, core->jid);
+    
+	return core_request_job(core);
 }
 
 // Checks interrupts without blocking execution.
-static bool core_has_interrupt(t_core *core) {
-	return core_client_poll_interrupt(core->client);
+int core_has_interrupt(t_core *core, bool *has_interrupt) {
+	return core_client_check_interrupt(has_interrupt);
 }
 
-// Gets the next instruction from the placa (memory) and decodes it.
+/// Gets the next instruction from the placa (memory) as a string.
+/// The string is allocated and must be freed by the caller.
 static int core_fetch_instruction(t_core *core) {
 	uint32_t pc;
 	obtener_valor_registro(core->registros, REG_PC, &pc);
@@ -74,11 +95,14 @@ static int core_fetch_instruction(t_core *core) {
 	return 0;
 }
 
-static int core_decode(t_core *core) {
-	if (!core || !core->current_instruction_str) return -1;
+/// Decodes the current instruction and prepares it for execution.
+/// If the instruction involves memory operations, it translates logical addresses to physical addresses.
+/// The decoded instruction and array of page runs has to be cleared before the next instruction.
+static t_exec_result core_decode(t_core *core) {
+	if (!core || !core->current_instruction_str) return error_result;
 
 	core->current_instruction = parse_instruction(core->current_instruction_str);
-	if (!core->current_instruction) return -1;
+	if (!core->current_instruction) return error_result;
 
 	if (inst_needs_addr_translation(core->current_instruction)) {
 		uint32_t raw_logic_addr;
@@ -105,11 +129,9 @@ static int core_decode(t_core *core) {
 			);
 
 			if (page_result == PAGE_FAULT) {
-				log_info(core->logger, "## JID: %d - Page fault at logical address: 0x%X", core->jid, cur_logic_addr);
-				// Send PAGE FAULT to scheduler then continue.
+				return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_PAGE_FAULT};
 			} else if (page_result == PAGE_ERROR) {
-				log_error(core->logger, "## JID: %d - MMU translation error for logical address: 0x%X", core->jid, cur_logic_addr);
-				return EXEC_ERROR;
+				return error_result;
 			}
 			uint32_t offset = cur_logic_addr % core->page_size;
 			uint32_t bytes_in_page = core->page_size - offset;
@@ -124,68 +146,66 @@ static int core_decode(t_core *core) {
 			cur_logic_addr += chunk;
 		} while (cur_logic_addr < end_logic_addr);
 	}
-	return 0;
+	return continue_result;
 }
 
 // Change name and responsability to core_dispatcher. 
-static t_exec_result core_execute(t_core *core) {
-	if (!core) return EXEC_ERROR;
-	if (!core->current_instruction) return EXEC_ERROR;
+t_exec_result core_execute(t_core *core) {
+	if (!core) return error_result;
+	if (!core->current_instruction) return error_result;
 
 	log_info(core->logger, "## JID: %d - Executing instruction: %s", core->jid, core->current_instruction_str);
 
 	if (es_syscall(core->current_instruction)) {
-		log_info(core->logger, "## JID: %d - Instruction is a syscall", core->jid);
-		if (core_client_send_syscall(core->client, core->jid, core->current_instruction) == -1) {
-			log_error(core->logger, "Failed to send syscall to Scheduler for JID: %d", core->jid);
-			return EXEC_ERROR;
-		}
-		if (es_syscall_bloqueante(core->current_instruction)) {
-			log_info(core->logger, "## JID: %d - Syscall is blocking, yielding to scheduler", core->jid);
-			return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_SYSCALL_BLOCK};
-		}
-		return (t_exec_result){.status = EXEC_CONTINUE, .reason = REASON_NONE};
+		return execute_syscall(core->current_instruction, &(t_exec_ctx){
+			.jid = core->jid,
+			.registros = core->registros,
+			.client = core->client,
+			.page_runs = core->page_runs
+		});
+		
+	} else if (es_training(core->current_instruction)) {
+		log_info(core->logger, "Not implemented.");
+
+	} else if (execute_basic_inst(core->current_instruction, core->registros) == -1) {
+		log_error(core->logger, "Execution error occurred for instruction: %s", core->current_instruction_str);
+		return error_result;
 	}
 
-	if (ejecutar_instruccion(core->current_instruction, core->registros) == -1) {
-		log_error(core->logger, "Execution error occurred for instruction: %s", core->current_instruction_str);
-		return EXEC_ERROR;
-	}
-	return EXEC_CONTINUE;
+	return continue_result;
 }
 
 static t_exec_result core_cycle(t_core *core) {
-	if (!core) return (t_exec_result){.status = EXEC_ERROR, .reason = REASON_ERROR};
+	if (!core) return error_result;
 
 	// Fetch the next instruction.
 	if (core_fetch_instruction(core) == -1) {
 		log_error(core->logger, "Failed to fetch instruction for JID: %d", core->jid);
-		return (t_exec_result){.status = EXEC_ERROR, .reason = REASON_ERROR};
+		return error_result;
 	}
 
 	// Decode the instruction.
-	if (core_decode(core) == -1) {
-		log_error(core->logger, "Failed to decode instruction: %s for JID: %d", core->current_instruction_str, core->jid);
-		return (t_exec_result){.status = EXEC_ERROR, .reason = REASON_ERROR};
+	t_exec_result decode_result = core_decode(core);
+	if (decode_result.status != EXEC_CONTINUE) {
+		return decode_result;
 	}
 
 	// Execute the instruction.
 	t_exec_result exec_result = core_execute(core);
 
-	// Should return if exec result is not EXEC_CONTINUE.
-	// Inst cleanup could be outside to avoid repeating code. Or define a function for it.
-
-	// Check for interrupts.
-	if (core_has_interrupt(core)) {
-		log_info(core->logger, "## JID: %d - Interrupt received", core->jid);
-		return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_INTERRUPT};
+	if (exec_result.status != EXEC_CONTINUE) {
+		return exec_result;
 	}
 
-	// Clean up the current instruction.
-	destruir_instruccion(core->current_instruction);
-	core->current_instruction = NULL;
-	free(core->current_instruction_str);
-	core->current_instruction_str = NULL;
+	bool has_interrupt = false;
+	// Check for interrupts.
+	if (core_has_interrupt(core, &has_interrupt) == -1) {
+		return error_result;
+	}
+
+	if (has_interrupt) {
+		return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_INTERRUPT};
+	}
 
 	return exec_result;
 }
@@ -239,30 +259,29 @@ t_core *core_create(
 int core_run(t_core *core) {
 	if (!core) return -1;
 
-	if (core_yield_to_scheduler(core, REASON_START) == -1) {
+	if (core_request_job(core) == -1) {
 		log_error(core->logger, "Failed to get starting job from Scheduler");
 		return -1;
 	}
 	core->run = true;
 
     while (core->run) {
+		core_cleanup(core);  // Clean up before the next cycle.
 		t_exec_result r = core_cycle(core);
 
 		switch (r.status) {
 			case EXEC_CONTINUE: continue;
 			case EXEC_YIELD:
-			case EXEC_EXIT:
-				if (core_yield_to_scheduler(core, r.status == EXEC_EXIT ? REASON_EXIT : r.reason) == -1) {
+				if (core_yield_to_scheduler(core, r.reason) == -1) {
 					log_error(core->logger, "Failed to get new job from Scheduler");
 					return -1;
 				}
 				continue;
 			case EXEC_ERROR:
-				log_error(core->logger, "Execution error occurred");
+				log_error(core->logger, "Execution error occurred. Stopping core.");
 				return -1;
 		}
 	}
-	
 	return 0;
 }
 

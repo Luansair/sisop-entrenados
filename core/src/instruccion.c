@@ -150,6 +150,16 @@ bool es_syscall_bloqueante(const t_instruccion *inst) {
     return inst->tipo == TYPE_BLOCK_SYS;
 }
 
+bool es_training(const t_instruccion *inst) {
+    if (!inst) return false;
+    return inst->tipo == TYPE_TRAINING;
+}
+
+bool inst_modify_pc(const t_instruccion *inst) {
+    if (!inst) return false;
+    return inst->nombre == INST_JNZ;
+}
+
 bool inst_needs_addr_translation(const t_instruccion *inst) {
     if (!inst) return false;
     if (inst->nombre >= INST_UNKNOWN) return false; // Out of bounds check
