@@ -45,7 +45,7 @@ t_package* handshake_req_encode(t_module_type module) {
     return package;
 }
 
-int handshake_res_decode(const t_package *package, t_handshake_res *res) {
+int handshake_res_decode(const t_package *package, t_handshake_res *res, t_module_type *module) {
     if(!package) return -1;
     if(package_get_op_code(package) != OP_HANDSHAKE_RES) return -1;
 
@@ -53,26 +53,38 @@ int handshake_res_decode(const t_package *package, t_handshake_res *res) {
     if(!buffer) return -1;
 
     uint8_t handshake_res_net;
+    uint8_t module_net;
     
     if(buffer_read_ui8(buffer, &handshake_res_net) == -1) return -1;
+    if(buffer_read_ui8(buffer, &module_net) == -1) return -1;
 
     t_handshake_res handshake_res = (enum t_handshake_res)handshake_res_net;
+    t_module_type module = (enum t_module_type)module_net;
+
     if (handshake_res >= handshake_res_types) return -1;
+    if (module >= module_types) return -1;
 
     *res = handshake_res;
+    *module = module;
     return 0;
 }
 
-t_package* handshake_res_encode(t_handshake_res res) {
+t_package* handshake_res_encode(t_handshake_res res, t_module_type module) {
     if (res >= handshake_res_types) return NULL;
+    if (module >= module_types) return NULL;
 
     uint8_t res_net = (uint8_t)res;
+    uint8_t module_net = (uint8_t)module;
 
-    t_buffer *buffer = buffer_create(sizeof(res_net));
+    t_buffer *buffer = buffer_create(sizeof(res_net) + sizeof(module_net));
 
     if(!buffer) return NULL;
 
     if(buffer_add_ui8(buffer, res_net) == -1) {
+        buffer_destroy(buffer);
+        return NULL;
+    }
+    if(buffer_add_ui8(buffer, module_net) == -1) {
         buffer_destroy(buffer);
         return NULL;
     }
