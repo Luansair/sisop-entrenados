@@ -19,4 +19,10 @@ int connection_recv_all(t_connection *connection ,uint8_t *data, uint32_t size);
 
 bool connection_is_closed(const t_connection *connection);
 
+/// @brief Checks if the connection has data available for reading.
+/// @param connection The connection to check.
+/// @param timeout_ms The timeout in milliseconds.
+/// @return true if the connection has data available for reading, false otherwise.
+bool connection_has_data(const t_connection *connection, int timeout_ms);
+
 #endif  // UTILS_CONNECTION_H

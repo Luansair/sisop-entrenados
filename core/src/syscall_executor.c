@@ -44,18 +44,19 @@ t_exec_result syscall_alloc(const t_instruccion *inst, t_exec_ctx *ctx) {
         return error_result;
     }
 
+    incrementar_pc(ctx->registros);
     return continue_result;
 }
 
 static t_syscall_handler syscall_handlers[] = {
     [INST_EXIT] = syscall_exit,
     [INST_ALLOC] = syscall_alloc,
-    [INST_FREE] = syscall_free,
-    [INST_LOAD_BATCH] = syscall_load_batch,
-    [INST_SAVE_CHECKPOINT] = syscall_save_checkpoint,
-    [INST_LOAD_CHECKPOINT] = syscall_load_checkpoint,
-    [INST_DELETE_CHECKPOINT] = syscall_delete_checkpoint,
-    [INST_INIT_JOB] = syscall_init_job
+    // [INST_FREE] = syscall_free,
+    // [INST_LOAD_BATCH] = syscall_load_batch,
+    // [INST_SAVE_CHECKPOINT] = syscall_save_checkpoint,
+    // [INST_LOAD_CHECKPOINT] = syscall_load_checkpoint,
+    // [INST_DELETE_CHECKPOINT] = syscall_delete_checkpoint,
+    // [INST_INIT_JOB] = syscall_init_job
 };
 
 t_exec_result execute_syscall(const t_instruccion *inst, t_exec_ctx *ctx) {

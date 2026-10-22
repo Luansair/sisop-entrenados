@@ -59,6 +59,8 @@ void core_client_destroy(t_core_client *client) {
     free(client);
 }
 
+// ========= Scheduler Communication Protocol =========
+
 int core_client_request_job(t_core_client *client, int *jid_out, t_valores_reg *ctx_out) {
     if(!client || !jid_out || !ctx_out) return -1;
     if (connection_is_closed(client->conn_sched)) return -1;
@@ -231,6 +233,178 @@ int core_client_request_page_frame(
     
     *result_out = result;
     *frame_out = frame;
+
+    package_destroy(pkg_resp);
+    return 0;
+}
+
+int core_client_req_alloc( 
+    t_core_client *client, 
+    int jid, 
+    uint32_t size) {
+    if (!client) return -1;
+    if (connection_is_closed(client->conn_sched)) return -1;
+
+    t_buffer *buffer = buffer_create(sizeof(jid) + sizeof(size));
+    if (!buffer) return -1;
+
+    if (buffer_add_ui32(buffer, (uint32_t)jid) == -1) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    if (buffer_add_ui32(buffer, size) == -1) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    t_package *pkg = package_create(OP_REQ_ALLOC, buffer);
+    if (!pkg) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    if (protocol_send_package(client->conn_sched, pkg) == -1) {
+        package_destroy(pkg);
+        return -1;
+    }
+    
+    package_destroy(pkg);
+
+    return 0;
+}
+
+int core_client_wait_alloc_addr(
+    t_core_client *client, 
+    uint32_t *addr_out) {
+    if (!client || !addr_out) return -1;
+    if (connection_is_closed(client->conn_sched)) return -1;
+
+    t_package *pkg_resp = NULL;
+    if (protocol_recv_package(client->conn_sched, &pkg_resp) == -1) {
+        return -1;
+    }
+
+    if(package_get_op_code(pkg_resp) != OP_RES_ALLOC) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+
+    t_buffer *buffer = package_get_buffer(pkg_resp);
+    if(!buffer) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+
+    uint32_t logic_addr;
+    if(buffer_read_ui32(buffer, &logic_addr) == -1) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+
+    *addr_out = logic_addr;
+
+    package_destroy(pkg_resp);
+    return 0;
+}
+
+int core_client_check_interrupt(t_core_client *client, bool *has_interrupt) {
+    if (!client || !has_interrupt) return -1;
+    if (connection_is_closed(client->conn_sched)) return -1;
+
+    if (!connection_has_data(client->conn_sched, 0)) {
+        *has_interrupt = false;
+        return 0;
+    }
+
+    t_package *pkg_resp = NULL;
+    if (protocol_recv_package(client->conn_sched, &pkg_resp) == -1) {
+        return -1;
+    }
+
+    if(package_get_op_code(pkg_resp) != OP_INTERRUPT) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+
+    t_buffer *buffer = package_get_buffer(pkg_resp);
+    if(!buffer) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+
+    uint8_t interrupt_flag;
+    if(buffer_read_ui8(buffer, &interrupt_flag) == -1) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+
+    *has_interrupt = (interrupt_flag != 0);
+
+    package_destroy(pkg_resp);
+    return 0;
+}
+
+// =========== Placa Communication Protocol ===========
+
+int core_client_request_instruction(
+    t_core_client *client, 
+    int jid,
+    uint32_t pc, 
+    char **inst_out) {
+    if (!client || !inst_out) return -1;
+    if (connection_is_closed(client->conn_placa)) return -1;
+
+    t_buffer *buffer = buffer_create(sizeof(jid) + sizeof(pc));
+    if (!buffer) return -1;
+
+    if (buffer_add_ui32(buffer, (uint32_t)jid) == -1) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    if (buffer_add_ui32(buffer, pc) == -1) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    t_package *pkg_req = package_create(OP_REQ_INST, buffer);
+    if (!pkg_req) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    if (protocol_send_package(client->conn_placa, pkg_req) == -1) {
+        package_destroy(pkg_req);
+        return -1;
+    }
+    
+    package_destroy(pkg_req);
+
+    t_package *pkg_resp = NULL;
+    if (protocol_recv_package(client->conn_placa, &pkg_resp) == -1) {
+        return -1;
+    }
+
+    if(package_get_op_code(pkg_resp) != OP_RES_INST) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+
+    t_buffer *buffer_resp = package_get_buffer(pkg_resp);
+    if(!buffer_resp) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+
+    char *inst_str = buffer_read_string(buffer_resp);
+
+    if (!inst_str) {
+        package_destroy(pkg_resp);
+        return -1;
+    }
+    
+    *inst_out = inst_str;
 
     package_destroy(pkg_resp);
     return 0;

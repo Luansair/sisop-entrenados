@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <errno.h>
+#include <poll.h>
 
 struct t_connection {
     int socket_fd;
@@ -99,4 +100,15 @@ int connection_recv_all(t_connection *connection, uint8_t *data, uint32_t size) 
 bool connection_is_closed(const t_connection *connection) {
     if(!connection) return true;
     return connection->is_closed;
+}
+
+bool connection_has_data(const t_connection *connection, int timeout_ms) {
+    if (!connection || connection->is_closed) return false;
+
+    struct pollfd pfd;
+    pfd.fd = connection->socket_fd;
+    pfd.events = POLLIN; // Datos para leer
+
+    int result = poll(&pfd, 1, timeout_ms);
+    return (result > 0 && (pfd.revents & POLLIN));
 }

@@ -49,17 +49,6 @@ int core_client_request_page_frame(
     t_frame *frame_out
 );
 
-// El core decodifica las instrucciones, pero tambien las syscalls?
-// Las instrucciones tienen sus propios enum que Sched desconoce...
-// Pero el core debe traducir las direcciones de memoria!
-int core_client_send_syscall(
-    t_core_client *c, 
-    int jid, 
-    t_sys_data sys
-);
-
-// For next checkpoint. Alloc doesnt block but we need the response.
-int core_client_wait_syscall_ack(t_core_client *client);
 
 /// Request an allocation of the given 'size' from the Scheduler.
 int core_client_req_alloc(
@@ -71,10 +60,17 @@ int core_client_req_alloc(
 /// Waits for the Scheduler to respond with the allocated logical address for the previous allocation request.
 int core_client_wait_alloc_addr(t_core_client *client, uint32_t *addr_out);
 
-int core_client_poll_interrupt(t_core_client *client);
+int core_client_check_interrupt(t_core_client *client, bool *has_interrupt);
 
 // ========= Placa Communication Protocol =========
 
+/// @brief Requests an instruction from the Placa (memory) module for a specific job ID and program counter (PC). 
+///        The caller is responsible for freeing the memory allocated for the instruction string.
+/// @param client The Core client which connects with the Placa.
+/// @param jid The job ID.
+/// @param pc The program counter to fetch the instruction for.
+/// @param inst_out A pointer to a string where the requested instruction will be stored.
+/// @return 0 on success, -1 on failure. 
 int core_client_request_instruction(
     t_core_client *client, 
     int jid,
