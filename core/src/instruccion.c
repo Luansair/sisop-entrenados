@@ -85,7 +85,7 @@ int obt_cant_param_inst(const t_instruccion *inst, uint8_t *cant_parametros) {
     return 0;
 }
 
-int agr_reg_param_inst(t_instruccion *inst, nombre_registro reg) {
+int agr_reg_param_inst(t_instruccion *inst, reg_name reg) {
     if (!inst || inst->cant_parametros >= MAX_PARAMETROS) return -1;
     inst->parametros[inst->cant_parametros].tipo = PARAM_REG;
     inst->parametros[inst->cant_parametros].value.nombre_reg = reg;
@@ -113,7 +113,7 @@ int agr_str_param_inst(t_instruccion *inst, const char *str) {
     return 0;
 }
 
-int obt_reg_param_inst(const t_instruccion *inst, orden_parametro orden, nombre_registro *reg) {
+int obt_reg_param_inst(const t_instruccion *inst, orden_parametro orden, reg_name *reg) {
     if (!inst || !reg || orden >= inst->cant_parametros) return -1;
     if (inst->parametros[orden].tipo != PARAM_REG) return -1;
     *reg = inst->parametros[orden].value.nombre_reg;
@@ -164,4 +164,10 @@ bool inst_needs_addr_translation(const t_instruccion *inst) {
     if (!inst) return false;
     if (inst->nombre >= INST_UNKNOWN) return false; // Out of bounds check
     return needs_addr[inst->nombre];
+}
+
+bool inst_has_single_address(const t_instruccion *inst) {
+    if (!inst) return false;
+    if (inst->nombre >= INST_UNKNOWN) return false; // Out of bounds check
+    return inst->nombre == INST_FREE;
 }

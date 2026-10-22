@@ -26,6 +26,7 @@ struct t_core {
 
 	uint32_t page_size;  // Received from placa after the handshake.
 	t_page_run_array *page_runs;  // For memory operations that span multiple pages.
+	uint32_t single_addr;  // For memory operations that only need a single address.
 	
 	t_core_client *client;
 	t_log *logger;
@@ -37,17 +38,14 @@ struct t_core {
 void core_cleanup(t_core *core) {
 	if (!core) return;
 
-	if (core->current_instruction) {
-		destruir_instruccion(core->current_instruction);
-		core->current_instruction = NULL;
-	}
+	destruir_instruccion(core->current_instruction);
+	core->current_instruction = NULL;
 
 	if (core->current_instruction_str) {
 		free(core->current_instruction_str);
 		core->current_instruction_str = NULL;
 	}
-
-	run_array_clear(core->page_runs);
+	run_array_reset(core->page_runs);
 }
 
 /// Requests a new job from the scheduler and updates the core's context.
@@ -69,7 +67,8 @@ int core_yield_to_scheduler(t_core *core, t_motivo motivo) {
     
 	t_valores_reg ctx;
 	obtener_valores_registros(core->registros, &ctx);
-	core_client_notify_interrupt(core->client, core->jid, motivo, ctx);
+	if (core_client_notify_interrupt(core->client, core->jid, motivo, ctx) == -1)
+		return -1;
 	// core_client_unlock_pages(core->client, core->jid);
     
 	return core_request_job(core);
@@ -77,7 +76,7 @@ int core_yield_to_scheduler(t_core *core, t_motivo motivo) {
 
 // Checks interrupts without blocking execution.
 int core_has_interrupt(t_core *core, bool *has_interrupt) {
-	return core_client_check_interrupt(has_interrupt);
+	return core_client_check_interrupt(core->client, has_interrupt);
 }
 
 /// Gets the next instruction from the placa (memory) as a string.
@@ -112,13 +111,39 @@ static t_exec_result core_decode(t_core *core) {
 			core->registros, 
 			&raw_logic_addr, 
 			&size) == -1
-		) return -1;
+		) return error_result;
 
+		bool single_address = inst_has_single_address(core->current_instruction);
+
+		// Single address translation. 
+		if (single_address) {
+			uint32_t phys_addr;
+			t_page_result page_result = mmu_translate(
+				core->mmu,
+				core->jid,
+				raw_logic_addr,
+				&phys_addr
+			);
+			if (page_result == PAGE_OK) {
+				core->single_addr = phys_addr;
+				return continue_result;
+			} else if (page_result == PAGE_FAULT) {
+				return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_PAGE_FAULT};
+			} else {
+				return error_result;
+			}
+		}
+
+		// Page run translation for memory operations that span multiple pages.
 		uint32_t cur_logic_addr = raw_logic_addr;
+		if (raw_logic_addr + size > UINT32_MAX) {
+			log_error(core->logger, "Logical address overflow for instruction: %s", core->current_instruction_str);
+			return error_result;
+		}
 		uint32_t end_logic_addr = raw_logic_addr + size;
 		
 		// Logical addresses are in contiguos pages (no jumping).
-		do {
+		while (cur_logic_addr < end_logic_addr) {
 			uint32_t phys_addr;
 
 			t_page_result page_result = mmu_translate(
@@ -142,9 +167,9 @@ static t_exec_result core_decode(t_core *core) {
 				.length = chunk
 			};
 
-			run_array_add(core->page_runs, page_run);
+			if (run_array_add(core->page_runs, page_run) == -1) return error_result;
 			cur_logic_addr += chunk;
-		} while (cur_logic_addr < end_logic_addr);
+		}
 	}
 	return continue_result;
 }
@@ -161,11 +186,13 @@ t_exec_result core_execute(t_core *core) {
 			.jid = core->jid,
 			.registros = core->registros,
 			.client = core->client,
-			.page_runs = core->page_runs
+			.page_runs = core->page_runs,
+			.single_addr = core->single_addr
 		});
 		
 	} else if (es_training(core->current_instruction)) {
 		log_info(core->logger, "Not implemented.");
+		return error_result;
 
 	} else if (execute_basic_inst(core->current_instruction, core->registros) == -1) {
 		log_error(core->logger, "Execution error occurred for instruction: %s", core->current_instruction_str);
@@ -181,12 +208,14 @@ static t_exec_result core_cycle(t_core *core) {
 	// Fetch the next instruction.
 	if (core_fetch_instruction(core) == -1) {
 		log_error(core->logger, "Failed to fetch instruction for JID: %d", core->jid);
+		core_cleanup(core);
 		return error_result;
 	}
 
 	// Decode the instruction.
 	t_exec_result decode_result = core_decode(core);
 	if (decode_result.status != EXEC_CONTINUE) {
+		core_cleanup(core);
 		return decode_result;
 	}
 
@@ -194,19 +223,23 @@ static t_exec_result core_cycle(t_core *core) {
 	t_exec_result exec_result = core_execute(core);
 
 	if (exec_result.status != EXEC_CONTINUE) {
+		core_cleanup(core);
 		return exec_result;
 	}
 
 	bool has_interrupt = false;
 	// Check for interrupts.
 	if (core_has_interrupt(core, &has_interrupt) == -1) {
+		core_cleanup(core);
 		return error_result;
 	}
 
 	if (has_interrupt) {
+		core_cleanup(core);
 		return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_INTERRUPT};
 	}
 
+	core_cleanup(core);  // Clean up before the next cycle.
 	return exec_result;
 }
 
@@ -218,6 +251,7 @@ t_core *core_create(
 	t_core_client *client,
 	uint32_t page_size) {
 	if (!logger || !client) return NULL;
+	if (page_size == 0) return NULL;
 
 	t_core *core = malloc(sizeof(t_core));
 	if (!core) return NULL;
@@ -248,9 +282,14 @@ t_core *core_create(
 
 	core->id = core_id;
 	core->jid = -1;
+
 	core->current_instruction = NULL;
 	core->current_instruction_str = NULL;
+
+	core->single_addr = 0;
+
 	core->logger = logger;
+
 	core->run = false;
 
 	return core;
@@ -266,7 +305,6 @@ int core_run(t_core *core) {
 	core->run = true;
 
     while (core->run) {
-		core_cleanup(core);  // Clean up before the next cycle.
 		t_exec_result r = core_cycle(core);
 
 		switch (r.status) {
@@ -292,10 +330,10 @@ void core_stop(t_core *core) {
 
 void core_destroy(t_core *core) {
 	if (!core) return;
+	mmu_destroy(core->mmu);
 	run_array_destroy(core->page_runs);
-	registros_destroy(core->registros);
+	destruir_registros(core->registros);
 	core_client_destroy(core->client);
-	destruir_instruccion(core->current_instruction);
-	free(core->current_instruction_str);
+	core_cleanup(core);
 	free(core);
 }

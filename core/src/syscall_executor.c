@@ -40,7 +40,7 @@ t_exec_result syscall_alloc(const t_instruccion *inst, t_exec_ctx *ctx) {
         return error_result;
     }
 
-    if (asignar_valor_registro(ctx->registros, addr_reg, addr) == -1) {
+    if (setear_valor_registro(ctx->registros, addr_reg, addr) == -1) {
         return error_result;
     }
 

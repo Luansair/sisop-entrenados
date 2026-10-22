@@ -28,15 +28,6 @@ static int buffer_add_values_reg(t_buffer *buffer, const t_valores_reg *ctx) {
     return 0;
 }
 
-static int buffer_read_phys_mem_frame(t_buffer *buffer, t_frame *frame_out) {
-    if(!buffer || !frame_out) return -1;
-
-    if(buffer_read_ui32(buffer, &frame_out->base_addr) == -1) return -1;
-
-    return 0;
-}
-
-
 // ========= Public API =========
 
 t_core_client *core_client_create(uint8_t core_id ,t_connection *conn_sched, t_connection *conn_placa) {
@@ -168,7 +159,7 @@ int core_client_request_page_frame(
     int jid,
     uint32_t page_number,
     t_page_result *result_out,
-    t_frame *frame_out) {
+    uint32_t *frame_out) {
     if (!client || !frame_out || !result_out) return -1;
     if (connection_is_closed(client->conn_placa)) return -1;
 
@@ -222,10 +213,10 @@ int core_client_request_page_frame(
         return -1;
     }
     t_page_result result = (t_page_result)result_code;
-    t_frame frame = (t_frame){0}; // Initialize frame to zero
+    uint32_t frame = 0; // Initialize frame to zero
 
     if (result == PAGE_OK) {
-        if(buffer_read_phys_mem_frame(buffer, &frame) == -1) {
+        if(buffer_read_ui32(buffer, &frame) == -1) {
             package_destroy(pkg_resp);
             return -1;
         }

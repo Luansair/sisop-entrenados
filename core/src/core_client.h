@@ -6,7 +6,6 @@
 #include "registros.h"
 #include "instruccion.h"
 #include "interrupt_reason.h"
-#include "frame.h"
 #include "page_result.h"
 
 // Handles the communication between the core and the scheduler or placa (memory).
@@ -38,15 +37,15 @@ int core_client_notify_interrupt(
  * @param client The Core module's client which connects with the Placa (memory) module.
  * @param jid The job ID.
  * @param page_number The page number for which to request the physical memory frame.
- * @param frame_out The physical memory frame associated with the page, if found.
- * @param result_out The result of the request.
+ * @param frame_out The frame number where the page is located, if found.
+ * @param result_out The result of the page request. Could be PAGE_OK or PAGE_FAULT.
  */
 int core_client_request_page_frame(
     t_core_client *client, 
     int jid, 
     uint32_t page_number,
     t_page_result *result_out, 
-    t_frame *frame_out
+    uint32_t *frame_out
 );
 
 
@@ -60,6 +59,10 @@ int core_client_req_alloc(
 /// Waits for the Scheduler to respond with the allocated logical address for the previous allocation request.
 int core_client_wait_alloc_addr(t_core_client *client, uint32_t *addr_out);
 
+/// Checks if the scheduler has sent an interrupt signal to the core.
+/// Any package sent by the scheduler at this point (asyncronous) has to be an interruption signal.
+/// @return 0 on success meaning it didn't receive anything or it received an interrupt. -1 on error 
+/// which can happen if the package received is not an interrupt signal or by passing invalid arguments.
 int core_client_check_interrupt(t_core_client *client, bool *has_interrupt);
 
 // ========= Placa Communication Protocol =========

@@ -3,7 +3,6 @@
 
 #include <stdint.h>
 #include "logical_addr.h"
-#include "phys_mem_frame.h"
 #include "core_client.h"
 #include "page_result.h"
 

@@ -1,4 +1,5 @@
 #include "mmu.h"
+#include "page_table.h"
 #include <stdlib.h>
 
 struct t_mmu {
@@ -39,12 +40,12 @@ int mmu_split(
 
 int mmu_join(
     t_mmu *mmu, 
-    t_phys_mem_frame frame, 
+    uint32_t frame, 
     t_logical_addr log_addr, 
     uint32_t *phys_addr_out) {
     if (phys_addr_out == NULL) return -1;
 
-    uint32_t phys_addr = frame.base_addr + log_addr.offset;
+    uint32_t phys_addr = frame * mmu->page_size + log_addr.offset;
 
     *phys_addr_out = phys_addr;
 
@@ -64,7 +65,7 @@ t_page_result mmu_translate(
         return PAGE_ERROR;
     }
 
-    t_phys_mem_frame frame;
+    uint32_t frame;
     t_page_result result = page_table_lookup(mmu->client, jid, log_addr.n_page, &frame);
     if (result != PAGE_OK) return result;
 

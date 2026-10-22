@@ -60,6 +60,7 @@ typedef struct t_instruccion t_instruccion;
 // Crea una instruccion con el nombre y tipo especificados. Inicializa todos los parametros como PARAM_NONE.
 t_instruccion *crear_instruccion(nombre_inst nombre, tipo_inst tipo);
 
+/// Destroy the instruction and any resources it may have allocated. Can accept NULL (it does nothing).
 void destruir_instruccion(t_instruccion *inst);
 
 int obt_nombre_inst(const t_instruccion *inst, nombre_inst *nombre);
@@ -77,7 +78,7 @@ int agr_str_param_inst(t_instruccion *inst, const char *str);
  * @brief Intenta obtener el parametro de tipo registro en la posicion 'orden' de la instruccion y lo almacena en 'reg'. 
  * @return Devuelve 0 si tuvo exito, -1 si hubo error (inst es NULL, reg es NULL, orden es invalido o el parametro no es de tipo registro).
  * */ 
-int obt_reg_param_inst(const t_instruccion *inst, orden_parametro orden, nombre_registro *reg);
+int obt_reg_param_inst(const t_instruccion *inst, orden_parametro orden, reg_name *reg);
 /** *
  * @brief Intenta obtener el parametro de tipo numero en la posicion 'orden' de la instruccion y lo almacena en 'num'. 
  * @return Devuelve 0 si tuvo exito, -1 si hubo error (inst es NULL, num es NULL, orden es invalido o el parametro no es de tipo numero).
@@ -99,6 +100,14 @@ bool es_training(const t_instruccion *inst);
 /// Determines if the instruction modifies the program counter (PC). 
 /// For example, a jump instruction would return true.
 bool inst_modify_pc(const t_instruccion *inst);
-bool inst_need_addr_translation(const t_instruccion *inst);
+
+/// Determines if the instruction needs address translation.
+/// For example, a load instruction would return true.
+bool inst_needs_addr_translation(const t_instruccion *inst);
+
+/// Determines if the instruction has a single address to translate or not.
+/// For example, a Load instruction would return false since it needs one or more page_runs.
+/// A Free instruction would return true since it needs a single page_run.
+bool inst_has_single_address(const t_instruccion *inst);
 
 #endif // CORE_INSTRUCCION_H
