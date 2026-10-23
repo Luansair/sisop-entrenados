@@ -1,5 +1,5 @@
 #include <cspecs/cspec.h>
-#include <parser.h>
+#include "../src/instruction/parser.h"
 
 context(parser) {
     describe("parse_instruction") {

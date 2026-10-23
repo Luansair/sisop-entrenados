@@ -1,8 +1,8 @@
 #ifndef CORE_BASIC_EXECUTOR_H
 #define CORE_BASIC_EXECUTOR_H
 
-#include "registros.h"
-#include "instruccion.h"
+#include "../registros.h"
+#include "../instruction/instruccion.h"
 
 typedef int (*t_basic_handler)(const t_instruccion *inst, t_registros *registros);
 

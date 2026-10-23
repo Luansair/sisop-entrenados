@@ -1,16 +1,21 @@
 #include "core.h"
-#include "mmu.h"
-#include "parser.h"
-#include "instruccion.h"
-#include "basic_executor.h"
-#include "syscall_executor.h"
-#include "execution_result.h"
-#include "execution_context.h"
-#include "page_result.h"
-#include "page_run.h"
-#include "logical_addr.h"
+
+#include <memory/mmu.h>
+#include "memory/page_result.h"
+#include "memory/page_run.h"
+#include "memory/logical_addr.h"
+
+#include "instruction/parser.h"
+#include "instruction/instruccion.h"
+
+#include "execution/basic_executor.h"
+#include "execution/syscall_executor.h"
+#include "execution/execution_result.h"
+#include "execution/execution_context.h"
+
 #include "utils/solver.h"
 #include "utils/page_run_array.h"
+
 #include <utils/math.h>
 
 #include <stdlib.h>

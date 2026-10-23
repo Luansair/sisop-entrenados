@@ -1,7 +1,7 @@
 #ifndef CORE_SYSCALL_EXECUTOR_H
 #define CORE_SYSCALL_EXECUTOR_H
 
-#include "instruccion.h"
+#include "../instruction/instruccion.h"
 #include "execution_context.h"
 #include "execution_result.h"
 

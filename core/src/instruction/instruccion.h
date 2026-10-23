@@ -1,7 +1,7 @@
 #ifndef CORE_INSTRUCCION_H
 #define CORE_INSTRUCCION_H
 
-#include "registros.h"
+#include "../registros.h"
 #include <stdbool.h>
 
 typedef enum {

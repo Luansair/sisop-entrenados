@@ -3,8 +3,8 @@
 
 #include <commons/log.h>
 #include "registros.h"
-#include "instruccion.h"
-#include "core_client.h"
+#include "instruction/instruccion.h"
+#include "client/core_client.h"
 
 // Handles the execution cycle of instructions.
 typedef struct t_core t_core;

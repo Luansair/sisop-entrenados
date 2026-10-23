@@ -1,7 +1,7 @@
 #ifndef CORE_PARSER_H
 #define CORE_PARSER_H
 
-#include "registros.h"
+#include "../registros.h"
 #include "instruccion.h"
 #include <stdint.h>
 #include <stdbool.h>

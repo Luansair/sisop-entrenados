@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 #include "logical_addr.h"
-#include "core_client.h"
+#include "../client/core_client.h"
 #include "page_result.h"
 
 /**

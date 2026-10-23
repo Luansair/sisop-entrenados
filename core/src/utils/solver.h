@@ -2,8 +2,8 @@
 #define CORE_UTILS_SOLVER_H
 
 #include <stdint.h>
-#include "instruccion.h"
-#include "registros.h"
+#include "../instruction/instruccion.h"
+#include "../registros.h"
 
 /**
  * Function declaration for solving memory operands.

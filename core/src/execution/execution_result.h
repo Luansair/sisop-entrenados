@@ -1,7 +1,7 @@
 #ifndef CORE_EXECUTION_RESULT_H
 #define CORE_EXECUTION_RESULT_H
 
-#include "interrupt_reason.h"
+#include "../interrupt_reason.h"
 
 typedef enum t_exec_status {
     EXEC_CONTINUE,  // Continue execution normally.

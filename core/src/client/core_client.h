@@ -3,10 +3,10 @@
 
 #include <stdint.h>
 #include <utils/connection.h>
-#include "registros.h"
-#include "instruccion.h"
-#include "interrupt_reason.h"
-#include "page_result.h"
+#include <registros.h>
+#include <instruction/instruccion.h>
+#include <interrupt_reason.h>
+#include <memory/page_result.h>
 
 // Handles the communication between the core and the scheduler or placa (memory).
 typedef struct t_core_client t_core_client;

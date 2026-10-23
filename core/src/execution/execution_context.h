@@ -1,9 +1,9 @@
 #ifndef CORE_EXECUTION_CONTEXT_H
 #define CORE_EXECUTION_CONTEXT_H
 
-#include "registros.h"
-#include "core_client.h"
-#include "utils/page_run_array.h"
+#include "../registros.h"
+#include "../client/core_client.h"
+#include "../utils/page_run_array.h"
 
 typedef struct t_exec_ctx {
     int jid;
