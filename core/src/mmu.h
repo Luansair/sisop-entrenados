@@ -31,7 +31,7 @@ int mmu_split(
  */
 int mmu_join(
     t_mmu *mmu, 
-    t_phys_mem_frame frame, 
+    uint32_t frame, 
     t_logical_addr log_addr, 
     uint32_t *phys_addr_out);
 

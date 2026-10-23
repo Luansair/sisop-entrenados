@@ -1,11 +1,11 @@
 #include <cspecs/cspec.h>
-#include <decodificador.h>
+#include <parser.h>
 
-context(decodificador) {
-    describe("decodificar_instruccion") {
-        it("Decodifica una instrucción NOOP que no tiene parámetros") {
+context(parser) {
+    describe("parse_instruction") {
+        it("Parse a NOOP instruction with no parameters") {
             char *linea = "NOOP";
-            t_instruccion *inst = decodificar_instruccion(linea);
+            t_instruccion *inst = parse_instruction(linea);
 
             should_ptr(inst) not be null;
             if (!inst) return;
@@ -21,16 +21,16 @@ context(decodificador) {
             destruir_instruccion(inst);
         } end
 
-        it("Decodifica una instrucción SET cuyo segundo parámetro es un número") {
+        it("Parse a SET instruction whose second parameter is a number") {
             char *linea = "SET P0 42";
-            t_instruccion *inst = decodificar_instruccion(linea);
+            t_instruccion *inst = parse_instruction(linea);
 
             should_ptr(inst) not be null;
             if (!inst) return;
 
             nombre_inst nombre;
             uint8_t cantidad;
-            nombre_registro reg;
+            reg_name reg;
             uint32_t numero;
 
             obt_nombre_inst(inst, &nombre);
@@ -46,9 +46,9 @@ context(decodificador) {
             destruir_instruccion(inst);
         } end
 
-        it("Decodifica una Syscall INIT_JOB cuyo parámetro es un string") {
+        it("Parse an INIT_JOB instruction with a string parameter") {
             char linea[] = "INIT_JOB pruebas";
-            t_instruccion *inst = decodificar_instruccion(linea);
+            t_instruccion *inst = parse_instruction(linea);
 
             should_ptr(inst) not be null;
             if (!inst) return;

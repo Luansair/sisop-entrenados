@@ -1,7 +1,7 @@
 #include <cspecs/cspec.h>
-#include <runner.h>
+#include <basic_executor.h>
 
-context(runner) {
+context(basic_executor) {
     describe("ejecutar_instruccion") {
         it("Ejecuta una instrucción NOOP que solo actualiza el PC") {
             t_instruccion *inst = crear_instruccion(INST_NOOP, TYPE_BASIC);
@@ -17,7 +17,7 @@ context(runner) {
                 return;
             }
 
-            int res = ejecutar_instruccion(inst, registros);
+            int res = execute_basic_inst(inst, registros);
             should_int(res) be equal to(0);
 
             uint32_t pc_value;
@@ -45,7 +45,7 @@ context(runner) {
             if (!registros) return;
             
             // ACT
-            int res = ejecutar_instruccion(inst, registros);
+            int res = execute_basic_inst(inst, registros);
             should_int(res) be equal to(0);
 
             // ASSERT
@@ -75,7 +75,7 @@ context(runner) {
 
             setear_valor_registro(registros, REG_P0, 10);
 
-            int res = ejecutar_instruccion(inst, registros);
+            int res = execute_basic_inst(inst, registros);
             should_int(res) be equal to(0);
 
             uint32_t valor;
@@ -105,7 +105,7 @@ context(runner) {
 
             setear_valor_registro(registros, REG_P0, 10);
 
-            ejecutar_instruccion(inst, registros);
+            execute_basic_inst(inst, registros);
 
             uint32_t valor;
             obtener_valor_registro(registros, REG_P0, &valor);
@@ -133,7 +133,7 @@ context(runner) {
 
             setear_valor_registro(registros, REG_P0, 1);
 
-            ejecutar_instruccion(inst, registros);
+            execute_basic_inst(inst, registros);
 
             uint32_t pc;
             obtener_valor_registro(registros, REG_PC, &pc);
@@ -161,7 +161,7 @@ context(runner) {
 
             setear_valor_registro(registros, REG_P0, 0);
 
-            ejecutar_instruccion(inst, registros);
+            execute_basic_inst(inst, registros);
 
             uint32_t pc;
             obtener_valor_registro(registros, REG_PC, &pc);

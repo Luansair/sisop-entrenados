@@ -2,7 +2,6 @@
 #define CORE_PAGE_TABLE_H
 
 #include <stdint.h>
-#include "phys_mem_frame.h"
 #include "core_client.h"
 #include "page_result.h"
 

@@ -1,4 +1,6 @@
 #include "core_client.h"
+#include <stdlib.h>
+#include <utils/protocol.h>
 
 struct t_core_client {
     t_connection *conn_sched;
@@ -56,17 +58,17 @@ int core_client_request_job(t_core_client *client, int *jid_out, t_valores_reg *
     if(!client || !jid_out || !ctx_out) return -1;
     if (connection_is_closed(client->conn_sched)) return -1;
 
-    t_buffer *buffer = buffer_create(sizeof(client->core_id));
-    if(!buffer) return -1;
+    t_buffer *buffer_req = buffer_create(sizeof(client->core_id));
+    if(!buffer_req) return -1;
 
-    if (buffer_add_ui8(buffer, client->core_id) == -1) {
-        buffer_destroy(buffer);
+    if (buffer_add_ui8(buffer_req, client->core_id) == -1) {
+        buffer_destroy(buffer_req);
         return -1;
     }
 
-    t_package *pkg_req = package_create(OP_REQ_JOB, buffer);
+    t_package *pkg_req = package_create(OP_REQ_JOB, buffer_req);
     if(!pkg_req) {
-        buffer_destroy(buffer);
+        buffer_destroy(buffer_req);
         return -1;
     }
 
@@ -86,21 +88,21 @@ int core_client_request_job(t_core_client *client, int *jid_out, t_valores_reg *
         return -1;
     }
 
-    t_buffer *buffer = package_get_buffer(pkg_resp);
-    if(!buffer) {
+    t_buffer *buffer_res = package_get_buffer(pkg_resp);
+    if(!buffer_res) {
         package_destroy(pkg_resp);
         return -1;
     }
 
     uint32_t jid_net;
-    if(buffer_read_ui32(buffer, &jid_net) == -1) {
+    if(buffer_read_ui32(buffer_res, &jid_net) == -1) {
         package_destroy(pkg_resp);
         return -1;
     }
     *jid_out = (int)jid_net;
 
     // Read the context values from the buffer
-    if(buffer_read_values_reg(buffer, ctx_out) == -1) {
+    if(buffer_read_values_reg(buffer_res, ctx_out) == -1) {
         package_destroy(pkg_resp);
         return -1;
     }
@@ -164,22 +166,22 @@ int core_client_request_page_frame(
     if (connection_is_closed(client->conn_placa)) return -1;
 
     // Prepare the request package to send to the Placa (memory) module.
-    t_buffer *buffer = buffer_create(sizeof(jid) + sizeof(page_number));
-    if (!buffer) return -1;
+    t_buffer *buffer_req = buffer_create(sizeof(jid) + sizeof(page_number));
+    if (!buffer_req) return -1;
 
-    if (buffer_add_ui32(buffer, (uint32_t)jid) == -1) {
-        buffer_destroy(buffer);
+    if (buffer_add_ui32(buffer_req, (uint32_t)jid) == -1) {
+        buffer_destroy(buffer_req);
         return -1;
     }
 
-    if (buffer_add_ui32(buffer, page_number) == -1) {
-        buffer_destroy(buffer);
+    if (buffer_add_ui32(buffer_req, page_number) == -1) {
+        buffer_destroy(buffer_req);
         return -1;
     }
 
-    t_package *pkg_req = package_create(OP_REQ_FRAME, buffer);
+    t_package *pkg_req = package_create(OP_REQ_FRAME, buffer_req);
     if (!pkg_req) {
-        buffer_destroy(buffer);
+        buffer_destroy(buffer_req);
         return -1;
     }
 
@@ -201,14 +203,14 @@ int core_client_request_page_frame(
         return -1;
     }
 
-    t_buffer *buffer = package_get_buffer(pkg_resp);
-    if(!buffer) {
+    t_buffer *buffer_res = package_get_buffer(pkg_resp);
+    if(!buffer_res) {
         package_destroy(pkg_resp);
         return -1;
     }
 
     uint8_t result_code;
-    if(buffer_read_ui8(buffer, &result_code) == -1) {
+    if(buffer_read_ui8(buffer_res, &result_code) == -1) {
         package_destroy(pkg_resp);
         return -1;
     }
@@ -216,7 +218,7 @@ int core_client_request_page_frame(
     uint32_t frame = 0; // Initialize frame to zero
 
     if (result == PAGE_OK) {
-        if(buffer_read_ui32(buffer, &frame) == -1) {
+        if(buffer_read_ui32(buffer_res, &frame) == -1) {
             package_destroy(pkg_resp);
             return -1;
         }

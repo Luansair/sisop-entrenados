@@ -3,8 +3,6 @@
 
 #include <stdint.h>
 
-#include "phys_mem_frame.h"
-
 /**
  * Represents a contiguous run of physical memory in a single page. 
  * It has the start physical address and the length of the run.

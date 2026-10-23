@@ -75,7 +75,7 @@ t_instruccion *parse_instruction(char *linea) {
         tipo = TYPE_BASIC;
     } else if (string_equals_ignore_case(nombre_inst, "EXIT")) {
         nombre = INST_EXIT;
-        tipo = TYPE_BLOCK_SYSCALL;
+        tipo = TYPE_BLOCK_SYS;
     } else if (string_equals_ignore_case(nombre_inst, "SET")) {
         nombre = INST_SET;
         tipo = TYPE_BASIC;

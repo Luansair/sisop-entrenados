@@ -9,7 +9,8 @@
 #include "page_result.h"
 #include "page_run.h"
 #include "logical_addr.h"
-#include <core/solver.h>
+#include "utils/solver.h"
+#include "utils/page_run_array.h"
 #include <utils/math.h>
 
 #include <stdlib.h>
@@ -45,7 +46,7 @@ void core_cleanup(t_core *core) {
 		free(core->current_instruction_str);
 		core->current_instruction_str = NULL;
 	}
-	run_array_reset(core->page_runs);
+	run_array_clear(core->page_runs);
 }
 
 /// Requests a new job from the scheduler and updates the core's context.
@@ -264,7 +265,7 @@ t_core *core_create(
 
 	core->page_runs = run_array_create();
 	if (!core->page_runs) {
-		registros_destroy(core->registros);
+		destruir_registros(core->registros);
 		free(core);
 		return NULL;
 	}

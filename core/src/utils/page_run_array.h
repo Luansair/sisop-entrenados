@@ -2,6 +2,7 @@
 #define CORE_UTILS_PAGE_RUN_ARRAY_H
 
 #include <stdint.h>
+#include <stdlib.h>
 #include "page_run.h"
 
 /**

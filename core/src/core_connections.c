@@ -1,6 +1,8 @@
 #include "core_connections.h"
+#include <stddef.h>
 #include <utils/message.h>
 #include <utils/protocol.h>
+#include <utils/client.h>
 
 t_connection *core_connect_to_placa(
     char *placa_ip, 
@@ -24,8 +26,8 @@ t_connection *core_connect_to_placa(
         return NULL;
     }
 
-    t_package *response = protocol_receive_package(connection);
-    if (!response) {
+    t_package *response = NULL;
+    if (protocol_recv_package(connection, &response) == -1) {
         connection_destroy(connection);
         return NULL;
     }
@@ -81,11 +83,12 @@ t_connection *core_connect_to_placa(
 
     package_destroy(page_size_request);
 
-    t_package *page_size_response = protocol_receive_package(connection);
-    if (!page_size_response) {
+    t_package *page_size_response = NULL;
+    if (protocol_recv_package(connection, &page_size_response) == -1) {
         connection_destroy(connection);
         return NULL;
     }
+
     t_buffer *response_buffer = package_get_buffer(page_size_response);
     if (!response_buffer) {
         package_destroy(page_size_response);
@@ -127,8 +130,8 @@ t_connection *core_connect_to_scheduler(
         return NULL;
     }
 
-    t_package *response = protocol_receive_package(connection);
-    if (!response) {
+    t_package *response = NULL;
+    if (protocol_recv_package(connection, &response) == -1) {
         connection_destroy(connection);
         return NULL;
     }

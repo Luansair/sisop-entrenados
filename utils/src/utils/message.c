@@ -59,13 +59,13 @@ int handshake_res_decode(const t_package *package, t_handshake_res *res, t_modul
     if(buffer_read_ui8(buffer, &module_net) == -1) return -1;
 
     t_handshake_res handshake_res = (enum t_handshake_res)handshake_res_net;
-    t_module_type module = (enum t_module_type)module_net;
+    t_module_type module_res = (enum t_module_type)module_net;
 
     if (handshake_res >= handshake_res_types) return -1;
-    if (module >= module_types) return -1;
+    if (module_res >= module_types) return -1;
 
     *res = handshake_res;
-    *module = module;
+    *module = module_res;
     return 0;
 }
 

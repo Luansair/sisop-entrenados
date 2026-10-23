@@ -1,9 +1,5 @@
 #include "syscall_executor.h"
 
-// An error ocurred
-static const t_exec_result error_result = {EXEC_ERROR, REASON_ERROR};
-static const t_exec_result continue_result = {EXEC_CONTINUE, REASON_NONE};
-
 // Do nothing, return and expect the core to Yield to sched.
 t_exec_result syscall_exit(const t_instruccion *inst, t_exec_ctx *ctx) {
     if (!inst || !ctx) {
