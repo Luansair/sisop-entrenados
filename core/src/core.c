@@ -1,6 +1,6 @@
 #include "core.h"
 
-#include <memory/mmu.h>
+#include "memory/mmu.h"
 #include "memory/page_result.h"
 #include "memory/page_run.h"
 #include "memory/logical_addr.h"
@@ -21,21 +21,20 @@
 #include <stdlib.h>
 
 struct t_core {
-	int id;
-	t_registros *registros;
-	t_mmu *mmu;
-	bool run;
+	t_registros   	 *registros;
+	t_mmu 		  	 *mmu;
+	t_page_run_array *page_runs;  			 	// For syscalls that span multiple pages.
+	t_instruccion 	 *current_instruction;      // Parsed instruction that will be executed.
+	char 		  	 *current_instruction_str;  // Raw instruction string. Useful for logging
+	t_core_client 	 *client;					// For communication with other modules
+	t_log 		  	 *logger;
 
-	int jid;
-	t_instruccion *current_instruction;
-	char *current_instruction_str;  // For logging :/
-
-	uint32_t page_size;  // Received from placa after the handshake.
-	t_page_run_array *page_runs;  // For memory operations that span multiple pages.
-	uint32_t single_addr;  // For memory operations that only need a single address.
+	int 	 id;		   // ID of the Core
+	int 	 current_jid;  // ID of the Job being executed
+	uint32_t page_size;    // Received from placa after the handshake. Needed by the mmu.
+	uint32_t single_addr;  // For syscalls that only need a single address.
+	bool 	 run;
 	
-	t_core_client *client;
-	t_log *logger;
 };
 
 // ========== Internal Functions ==========
@@ -63,7 +62,7 @@ int core_request_job(t_core *core) {
 	if (core_client_request_job(core->client, &new_jid, &new_ctx) == -1)
 		return -1;
 
-	core->jid = new_jid;
+	core->current_jid = new_jid;
 	actualizar_registros(core->registros, &new_ctx);
 	return 0;
 }
@@ -73,7 +72,7 @@ int core_yield_to_scheduler(t_core *core, t_motivo motivo) {
     
 	t_valores_reg ctx;
 	obtener_valores_registros(core->registros, &ctx);
-	if (core_client_notify_interrupt(core->client, core->jid, motivo, ctx) == -1)
+	if (core_client_notify_interrupt(core->client, core->current_jid, motivo, ctx) == -1)
 		return -1;
 	// core_client_unlock_pages(core->client, core->jid);
     
@@ -92,7 +91,7 @@ static int core_fetch_instruction(t_core *core) {
 	obtener_valor_registro(core->registros, REG_PC, &pc);
 
 	char *inst_str;
-	if (core_client_request_instruction(core->client, core->jid, pc, &inst_str) == -1)
+	if (core_client_request_instruction(core->client, core->current_jid, pc, &inst_str) == -1)
 		return -1;
 
 	core->current_instruction_str = inst_str;  
@@ -126,7 +125,7 @@ static t_exec_result core_decode(t_core *core) {
 			uint32_t phys_addr;
 			t_page_result page_result = mmu_translate(
 				core->mmu,
-				core->jid,
+				core->current_jid,
 				raw_logic_addr,
 				&phys_addr
 			);
@@ -154,7 +153,7 @@ static t_exec_result core_decode(t_core *core) {
 
 			t_page_result page_result = mmu_translate(
 				core->mmu,
-				core->jid,
+				core->current_jid,
 				cur_logic_addr,
 				&phys_addr
 			);
@@ -185,11 +184,11 @@ t_exec_result core_execute(t_core *core) {
 	if (!core) return error_result;
 	if (!core->current_instruction) return error_result;
 
-	log_info(core->logger, "## JID: %d - Executing instruction: %s", core->jid, core->current_instruction_str);
+	log_info(core->logger, "## JID: %d - Executing instruction: %s", core->current_jid, core->current_instruction_str);
 
 	if (es_syscall(core->current_instruction)) {
 		return execute_syscall(core->current_instruction, &(t_exec_ctx){
-			.jid = core->jid,
+			.jid = core->current_jid,
 			.registros = core->registros,
 			.client = core->client,
 			.page_runs = core->page_runs,
@@ -213,7 +212,7 @@ static t_exec_result core_cycle(t_core *core) {
 
 	// Fetch the next instruction.
 	if (core_fetch_instruction(core) == -1) {
-		log_error(core->logger, "Failed to fetch instruction for JID: %d", core->jid);
+		log_error(core->logger, "Failed to fetch instruction for JID: %d", core->current_jid);
 		core_cleanup(core);
 		return error_result;
 	}
@@ -287,7 +286,7 @@ t_core *core_create(
 	core->client = client;
 
 	core->id = core_id;
-	core->jid = -1;
+	core->current_jid = -1;
 
 	core->current_instruction = NULL;
 	core->current_instruction_str = NULL;
