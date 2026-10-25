@@ -58,10 +58,10 @@ int connection_send_all(t_connection *connection, const uint8_t *data, uint32_t 
         ssize_t sent = send(connection->socket_fd, data + total_sent, size - total_sent, MSG_NOSIGNAL);
 
         if (sent == -1) {
-            if (errno == EPIPE || errno == ECONNRESET)
+            if (errno == EPIPE || errno == ECONNRESET || errno == EBADF)
                 connection_close(connection);
 
-            if (errno == EINTR) continue;
+            else if (errno == EINTR) continue;
 
             break;
         }
