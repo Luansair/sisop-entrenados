@@ -100,7 +100,9 @@ t_package* handshake_res_encode(t_handshake_res res, t_module_type module) {
 }
 
 int message_decode(const t_package *package, char **message) {
-    if (!package || !message || package_get_op_code(package) != OP_MESSAGE) return -1;
+    if (!package) return -1; 
+    if (!message) return -1;
+    if (package_get_op_code(package) != OP_MESSAGE) return -1;
 
     t_buffer *buffer = package_get_buffer(package);
     if (!buffer) return -1;
