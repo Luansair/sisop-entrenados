@@ -62,7 +62,6 @@ void buffer_clean(t_buffer *buffer) {
 
 int buffer_add(t_buffer *buffer, const uint8_t *data, uint32_t size) {
     if (!buffer)            return BUFFER_ERROR;
-    if (!buffer->stream)    return BUFFER_ERROR;
     if (!data)              return BUFFER_ERROR;
     if (buffer->size > buffer->capacity)        return BUFFER_ERROR;
     if (buffer->write_offset > buffer->size)    return BUFFER_ERROR;
@@ -77,6 +76,8 @@ int buffer_add(t_buffer *buffer, const uint8_t *data, uint32_t size) {
         int res = buffer_resize(buffer, new_capacity);
         if (res == BUFFER_ERROR) return BUFFER_ERROR;    
     }
+
+    if (!buffer->stream)    return BUFFER_ERROR;
     memcpy(buffer->stream + buffer->write_offset, data, size);
     buffer->write_offset += size;
     buffer->size += size;

@@ -57,7 +57,8 @@ int package_serialize(t_package* package, uint8_t** out_data, uint32_t* out_size
 	offset += sizeof(wire_opcode);
 	memcpy(serialized_data + offset, &(net_stream_size), sizeof(uint32_t));
 	offset += sizeof(uint32_t);
-	memcpy(serialized_data + offset, stream, stream_size);
+	if (stream_size > 0)
+		memcpy(serialized_data + offset, stream, stream_size);
 	
 	*out_data = serialized_data;
 	*out_size = total_size;

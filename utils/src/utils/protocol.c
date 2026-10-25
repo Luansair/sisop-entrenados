@@ -36,6 +36,7 @@ int protocol_recv_package(t_connection *connection, t_package **package) {
     }
 
     uint32_t data_size = ntohl(data_size_net);
+    if (data_size == 0) return -1;
 
     uint8_t * data = malloc(data_size);
     if(!data) return -1;
