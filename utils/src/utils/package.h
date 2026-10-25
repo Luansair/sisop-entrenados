@@ -26,6 +26,16 @@ t_buffer* package_get_buffer(const t_package *package);
 // Destroy the package and its buffer.
 void package_destroy(t_package *package);
 
+/// @brief Serializes a package into a byte array in network byte order. It stores the operation code, the size of the payload, and the payload itself.
+/// @param package The package to serialize.
+/// @param out_data The serialized data. Must be freed by the caller.
+/// @param out_size The size of the serialized data.
+/// @return 0 on success, -1 on failure.
 int package_serialize(t_package *package, uint8_t **out_data, uint32_t *out_size);
+
+/// @brief Deserializes a byte array in network byte order into a package.
+/// @param data The byte array in network byte order to deserialize.
+/// @param size The size of the byte array.
+/// @return A new package or NULL on failure.
 t_package* package_deserialize(const uint8_t *data, uint32_t size);
 #endif  // UTILS_PACKAGE_H
