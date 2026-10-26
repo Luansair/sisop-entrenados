@@ -1,5 +1,7 @@
 #include <cspecs/cspec.h>
-#include <utils/package.h>
+
+#include <net/protocol/package.h>
+
 #include <stdlib.h>
 #include <string.h>
 

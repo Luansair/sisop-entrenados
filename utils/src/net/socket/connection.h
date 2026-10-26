@@ -1,9 +1,11 @@
 #ifndef UTILS_CONNECTION_H
 #define UTILS_CONNECTION_H
 
-#include <stdbool.h>
-#include <utils/package.h>
+#include <net/protocol/package.h>
 
+#include <stdbool.h>
+
+/// @brief Wrapper for a TCP socket.
 typedef struct t_connection t_connection;
 
 // Creates a connection using the socket file descriptor.

@@ -1,8 +1,10 @@
 #include "core_connections.h"
+
+#include <net/protocol/message.h>
+#include <net/protocol/protocol.h>
+#include <net/socket/client.h>
+
 #include <stddef.h>
-#include <utils/message.h>
-#include <utils/protocol.h>
-#include <utils/client.h>
 
 t_connection *core_connect_to_placa(
     char *placa_ip, 

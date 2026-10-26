@@ -1,7 +1,8 @@
 #include "core_client.h"
-#include <stdlib.h>
-#include <utils/protocol.h>
 
+#include <net/protocol/protocol.h>
+
+#include <stdlib.h>
 struct t_core_client {
     t_connection *conn_sched;
     t_connection *conn_placa;

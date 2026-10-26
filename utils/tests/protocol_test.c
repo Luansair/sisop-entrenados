@@ -1,6 +1,8 @@
 #include <cspecs/cspec.h>
-#include <utils/protocol.h>
-#include <utils/message.h>
+
+#include <net/protocol/protocol.h>
+#include <net/protocol/message.h>
+
 #include <sys/socket.h>
 #include <unistd.h>
 #include <stdlib.h>

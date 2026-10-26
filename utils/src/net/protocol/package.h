@@ -1,11 +1,12 @@
 #ifndef UTILS_PACKAGE_H
 #define UTILS_PACKAGE_H
 
-#include <stdint.h>
-#include "buffer.h"
-#include "op_code.h"
+#include <net/protocol/op_code.h>
+#include <serialization/buffer.h>
 
-static const uint8_t PACKAGE_HEADER_SIZE = sizeof(uint32_t) * 2;
+#include <stdint.h>
+
+static const uint8_t PACKAGE_HEADER_SIZE = 5;
 
 // Represents an operation and its payload
 typedef struct t_package t_package;

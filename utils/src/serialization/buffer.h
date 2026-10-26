@@ -45,7 +45,7 @@ int buffer_add_string(t_buffer *buffer, const char *string);
 * @brief Reads a null-terminated string from the buffer.
 * @param buffer Source buffer to read the data from.
 * @return The string read which is dinamically allocated or NULL.
-* @note The caller of this function has to free the string. String max size is 1024 bytes.
+* @note The caller of this function has to free the string. String max size is 4096 bytes.
 */
 char* buffer_read_string(t_buffer *buffer);
 

@@ -1,8 +1,9 @@
 #pragma once
 
+#include <net/socket/connection.h>
+#include <net/protocol/op_code.h>
+
 #include <stdint.h>
-#include <utils/connection.h>
-#include <utils/op_code.h>
 
 /// Establishes a connection to the Placa module and retrieves the page size.
 /// @param placa_ip The IP address of the Placa module.
