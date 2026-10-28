@@ -22,6 +22,17 @@ int main(int argc, char *argv[])
 	// TODO: formatear/leer el filesystem FAT32_TRAIN
 	// y el journal si todavía no existen en PATH_STORAGE.
 
+	// COMIENZO AGREGADO FEDE
+
+ 	inicializar_filesystem();
+
+    pthread_t hilo_consola_t;
+    pthread_create(&hilo_consola_t, NULL, hilo_consola, NULL);
+    pthread_detach(hilo_consola_t);
+
+	// FIN AGREGADO FEDE
+
+
 	// El bind()/listen() se hacen acá, de forma sincrónica, para garantizar
 	// que el servidor ya está aceptando conexiones antes de seguir.
 	socket_escucha_storage = iniciar_servidor(logger_storage, puerto_escucha);

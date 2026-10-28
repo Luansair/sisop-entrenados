@@ -1,4 +1,5 @@
 #include "storage.h"
+#include <sys/mman.h>
 
 t_config *config_storage;
 t_log *logger_storage;
@@ -14,6 +15,21 @@ int retardo_commit;
 
 int socket_escucha_storage = -1;
 pthread_t hilo_servidor_storage;
+
+// AGREGADO FEDE
+
+// ---------- FS globals ----------
+int      fd_volumen  = -1;
+int      fd_journal  = -1;
+uint8_t *volumen_map = NULL;
+size_t   volumen_size = 0;
+uint32_t *tabla_fat  = NULL;
+char    *path_volumen = NULL;
+char    *path_journal = NULL;
+t_superbloque superbloque;
+pthread_mutex_t mutex_fs = PTHREAD_MUTEX_INITIALIZER;
+
+//FIN AGREGADO FEDE
 
 void leer_config_storage(t_config *config)
 {
@@ -35,6 +51,24 @@ void liberar_recursos(int signal)
 	log_info(logger_storage, "## Apagando Storage");
 
 	liberar_conexion(socket_escucha_storage);
+
+	// AGREGADO FEDE
+		//USO UN MUTEX PARA CHECKEAR EL VOLUMEN 
+	pthread_mutex_lock(&mutex_fs);
+    if (volumen_map && volumen_map != MAP_FAILED) {
+        msync(volumen_map, volumen_size, MS_SYNC);
+        munmap(volumen_map, volumen_size);
+        volumen_map = NULL;
+    }
+    if (fd_volumen != -1) close(fd_volumen);
+    if (fd_journal != -1) close(fd_journal);
+    free(path_volumen);
+    free(path_journal);
+    tabla_fat = NULL;    // vive dentro del mmap, no se libera por separado
+    pthread_mutex_unlock(&mutex_fs);
+
+	//FIN AGREGADO FEDE
+
 
 	config_destroy(config_storage);
 	log_destroy(logger_storage);
