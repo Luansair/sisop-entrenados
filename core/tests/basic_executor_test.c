@@ -56,6 +56,7 @@ context(basic_executor) {
             should_int(reg_value) be equal to(42);
 
             destruir_registros(registros);
+            destruir_instruccion(inst);
         } end
 
         it("Ejecuta una instrucción SUM con un valor inmediato") {
