@@ -36,14 +36,16 @@ static void destroy_pair(conn_pair p) {
 
 // ======= TEST FUNCTIONS ======
 
-/// @brief Context of the test for diagnostics.
+/// @brief Context of the test for operation and diagnostics.
 typedef struct {
     char *error;
     int jid;
+    int received_jid;
+    uint32_t received_page;
+    uint32_t frame;
     t_valores_reg regs;
     op_code received_req;
     uint8_t received_core_id;
-    
 } respond_ctx;
 
 static t_package *create_dummy_pkg() {
@@ -82,7 +84,7 @@ static t_package *respond(t_package *req, void *vctx) {
 }
 
 context(core_client_tests) {
-    describe("Request_job") {
+    describe("request_job") {
         it("Request job and retrieve the JID and Registers sent by the Scheduler") {
             // ------ Arrange ------
             conn_pair sched_pair = make_pair();
@@ -93,6 +95,12 @@ context(core_client_tests) {
                 sched_pair.a,
                 placa_pair.a
             );
+            should_ptr(client) not be null;
+            if (!client) {
+                destroy_pair(sched_pair);
+                destroy_pair(placa_pair);
+                return;
+            }
             t_valores_reg regs_ctx = {0};
             for(int i = 0; i < CANT_REGISTROS; i++) {
                 regs_ctx.v[i] = i * 2 + 1;
