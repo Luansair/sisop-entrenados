@@ -15,7 +15,7 @@ typedef struct {
 /// @brief Function that runs on a thread and do n serves with the given arguments.
 /// @param args Arguments for doing a serve, including 'n' amount of serves.
 /// @note Takes ownership of arg and release it at the end.
-void *n_serve_thread(void *args) {
+void *sched_n_serve_thread(void *args) {
     if (!args) return NULL;
     sched_mock_serve_args *a = args;
 
@@ -57,7 +57,7 @@ int sched_mock_n_serve(
     };
     
     pthread_t tid;
-    if (pthread_create(&tid, NULL, n_serve_thread, args) != 0) {
+    if (pthread_create(&tid, NULL, sched_n_serve_thread, args) != 0) {
         free(args);
         return -1;
     } 
