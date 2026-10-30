@@ -1,9 +1,23 @@
 #include "core.h"
-#include <common/log.h>
-#include <common/config.h>
-#include <common/string.h>
+#include <client/core_connections.h>
+#include <commons/log.h>
+#include <commons/config.h>
+#include <commons/string.h>
 #include <stdlib.h>
 #include <stdio.h>
+
+
+// Stores all the pointers to resources that need to be cleaned up.
+typedef struct t_resources {
+    char *path_logger;
+    char *nombre_logger;
+    t_log *logger;
+    t_config *config;
+    t_connection *sched_connection;
+    t_connection *placa_connection;
+    t_core_client *core_client;
+    t_core *core;
+} t_resources;
 
 void cleanup(
     t_resources resources) {
@@ -16,18 +30,6 @@ void cleanup(
     if (resources.core_client) core_client_destroy(resources.core_client);
     if (resources.core) core_destroy(resources.core);
 }
-
-// Stores all the pointers to resources that need to be cleaned up.
-typedef struct t_resources {
-    char *path_logger;
-    char *nombre_logger;
-    t_logger *logger;
-    t_config *config;
-    t_connection *sched_connection;
-    t_connection *placa_connection;
-    t_core_client *core_client;
-    t_core *core;
-} t_resources;
 
 int main(int argc, char *argv[]) {
     if (argc < 3)
@@ -50,11 +52,11 @@ int main(int argc, char *argv[]) {
     t_config *config = config_create(path_config);
     resources.config = config;
 
-    char *log_level_str = config_get_string_value(path_config, "LOG_LEVEL");
-    char *sched_ip = config_get_string_value(path_config, "IP_PLANIFICADOR");
-    char *sched_port = config_get_string_value(path_config, "PUERTO_PLANIFICADOR");
-    char *placa_ip = config_get_string_value(path_config, "IP_PLACA");
-    char *placa_port = config_get_string_value(path_config, "PUERTO_PLACA");
+    char *log_level_str = config_get_string_value(config, "LOG_LEVEL");
+    char *sched_ip = config_get_string_value(config, "IP_PLANIFICADOR");
+    char *sched_port = config_get_string_value(config, "PUERTO_PLANIFICADOR");
+    char *placa_ip = config_get_string_value(config, "IP_PLACA");
+    char *placa_port = config_get_string_value(config, "PUERTO_PLACA");
 
     t_log_level log_level;
 
