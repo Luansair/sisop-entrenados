@@ -31,6 +31,22 @@ static int buffer_add_values_reg(t_buffer *buffer, const t_valores_reg *ctx) {
     return 0;
 }
 
+/// @brief Adds each run as a pair of physical addresses to a buffer.
+/// @param buffer Where the physical addresses are added.
+/// @param runs Where to get each pair of physical addresses to add.
+/// @return 0 on success, -1 on error.
+static int buffer_add_runs(t_buffer *buffer, const t_page_run_array *runs) {
+    if (!buffer) return -1;
+    if (!runs) return -1;
+    size_t runs_n = run_array_size(runs);
+    for (int i = 0; i < runs_n; i++) {
+        t_page_run run;
+        if (run_array_get(runs, i, &run) != 0) return -1;
+        if (buffer_add_ui32(buffer, run.phys_addr) != 0) return -1;
+        if (buffer_add_ui32(buffer, run.phys_addr + run.length) != 0) return -1;
+    }
+    return 0;
+}
 // ========= Public API =========
 
 t_core_client *core_client_create(uint8_t core_id ,t_connection *conn_sched, t_connection *conn_placa) {
@@ -352,6 +368,48 @@ int core_client_wait_free_ack(
     }
 
     package_destroy(pkg);
+    return 0;
+}
+
+int core_client_request_load_batch(
+    t_core_client *client,
+    char *file_name,
+    uint32_t size,
+    t_page_run_array *runs) {
+    if (!client) return -1;
+    if (!file_name) return -1;
+    if (connection_is_closed(client->conn_sched)) return -1;
+    
+    t_buffer *buffer = buffer_create(0);
+    if (!buffer) return -1;
+
+    if (buffer_add_string(buffer, file_name) != 0) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    if (buffer_add_ui32(buffer, size) != 0) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    if (buffer_add_runs(buffer, runs) != 0) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    t_package *package = package_create(OP_REQ_LOAD_BATCH, buffer);
+    if (!package) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    if (protocol_send_package(client->conn_sched, package) != 0) {
+        package_destroy(package);
+        return -1;
+    }
+
+    package_destroy(package);
     return 0;
 }
 

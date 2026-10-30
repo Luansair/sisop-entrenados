@@ -7,6 +7,7 @@
 #include <memory/page_result.h>
 #include <instruction/instruccion.h>
 #include <net/socket/connection.h>
+#include <utils/page_run_array.h>
 
 #include <stdint.h>
 
@@ -69,6 +70,13 @@ int core_client_request_free(
 
 int core_client_wait_free_ack(
     t_core_client *client
+);
+
+int core_client_request_load_batch(
+    t_core_client *client,
+    char *file_name,
+    uint32_t size,
+    t_page_run_array *runs
 );
 
 /// Checks if the scheduler has sent an interrupt signal to the core.

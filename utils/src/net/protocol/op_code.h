@@ -23,6 +23,7 @@ typedef enum op_code {
     OP_NOTIFY_INTERRUPT = 0x21,  ///< Interruption notification from Core to Scheduler. Can be for various reasons.
     OP_REQ_ALLOC        = 0x22,
     OP_REQ_FREE         = 0x23,
+    OP_REQ_LOAD_BATCH   = 0x24,
 
     // ==== Core -> Placa ====
     OP_REQ_PAGE_SIZE = 0x30,  ///< Request to get the page size from Placa.

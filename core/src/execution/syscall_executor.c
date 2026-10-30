@@ -44,10 +44,11 @@ t_exec_result syscall_alloc(const t_instruccion *inst, t_exec_ctx *ctx) {
     return continue_result;
 }
 
+
 t_exec_result syscall_free(const t_instruccion *inst, t_exec_ctx *ctx) {
     if (!inst || !ctx) return error_result;
 
-    uint32_t addr_reg;
+    reg_name addr_reg;
     if (obt_reg_param_inst(inst, PARAM_1, &addr_reg) != 0) {
         return error_result;
     }
@@ -69,11 +70,45 @@ t_exec_result syscall_free(const t_instruccion *inst, t_exec_ctx *ctx) {
     return continue_result;
 }
 
+
+t_exec_result syscall_load_batch(const t_instruccion *inst, t_exec_ctx *ctx) {
+    if (!inst || !ctx) return error_result;
+    
+    char *file_name;
+    if (obt_str_param_inst(inst, PARAM_1, &file_name) != 0) {
+        return error_result;
+    }
+
+    reg_name size_reg;
+    if (obt_reg_param_inst(inst, PARAM_3, &size_reg) != 0) {
+        return error_result;
+    }
+
+    uint32_t load_size;
+    if (obtener_valor_registro(ctx->registros, size_reg, &load_size) != 0) {
+        return error_result;
+    }
+
+    if (core_client_request_load_batch(
+        ctx->client, 
+        file_name, 
+        load_size, 
+        ctx->page_runs) != 0) {
+        return error_result;
+    }
+
+    incrementar_pc(ctx->registros);
+    return (t_exec_result){
+        .status = EXEC_YIELD, 
+        .reason = REASON_BLOCKING_SYSCALL
+    };
+}
+
 static t_syscall_handler syscall_handlers[] = {
     [INST_EXIT] = syscall_exit,
     [INST_ALLOC] = syscall_alloc,
     [INST_FREE] = syscall_free,
-    // [INST_LOAD_BATCH] = syscall_load_batch,
+    [INST_LOAD_BATCH] = syscall_load_batch,
     // [INST_SAVE_CHECKPOINT] = syscall_save_checkpoint,
     // [INST_LOAD_CHECKPOINT] = syscall_load_checkpoint,
     // [INST_DELETE_CHECKPOINT] = syscall_delete_checkpoint,
