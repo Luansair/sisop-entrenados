@@ -12,28 +12,29 @@ typedef enum op_code {
     // ==== Scheduler -> Core ====
 
     OP_ASSIGN_JOB   = 0x10,
-    OP_INTERRUPT    = 0x11, // Forced interruption, like evacuation for quantum end. 
-    OP_SYSCALL_ACK  = 0x12, // Syscall acknowledgment from Scheduler.
+    OP_INTERRUPT    = 0x11,  ///< Forced interruption, like evacuation for quantum end. 
 
-    OP_RES_ALLOC = 0x13, // Response to an allocation request from the Scheduler.
+    OP_RES_ALLOC    = 0x12,  ///< Response to an allocation request from the Scheduler.
+    OP_FREE_ACK     = 0x13,  ///< Acknowledgment of the free operation from the Scheduler
 
     // ==== Core -> Scheduler ====
 
     OP_REQ_JOB          = 0x20,
-    OP_NOTIFY_INTERRUPT = 0x21,  /// Interruption notification from Core to Scheduler. Can be for various reasons.
+    OP_NOTIFY_INTERRUPT = 0x21,  ///< Interruption notification from Core to Scheduler. Can be for various reasons.
     OP_REQ_ALLOC        = 0x22,
+    OP_REQ_FREE         = 0x23,
 
     // ==== Core -> Placa ====
-    OP_REQ_PAGE_SIZE = 0x30,  // Request for page size from Placa.
+    OP_REQ_PAGE_SIZE = 0x30,  ///< Request to get the page size from Placa.
     OP_REQ_INST      = 0x31,
     OP_REQ_FRAME     = 0x32,
 
     // ==== Placa -> Core ====
-    OP_RES_PAGE_SIZE = 0x40,  // Response with page size from Placa.
+    OP_RES_PAGE_SIZE = 0x40,  ///< Response with page size from Placa.
     OP_RES_INST      = 0x41,
     OP_RES_FRAME     = 0x42,
 
-    op_code_types  // Operation code limit. Always check against this.
+    op_code_types  ///< Operation code limit used to check that the code is valid.
 } op_code;
 
 #endif  // UTILS_OP_CODE_H

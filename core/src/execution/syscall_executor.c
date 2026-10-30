@@ -22,7 +22,7 @@ t_exec_result syscall_alloc(const t_instruccion *inst, t_exec_ctx *ctx) {
         return error_result;
     }
 
-    if (core_client_req_alloc(ctx->client, ctx->jid, alloc_size) == -1) {
+    if (core_client_request_alloc(ctx->client, ctx->jid, alloc_size) == -1) {
         return error_result;
     }
 
@@ -44,10 +44,35 @@ t_exec_result syscall_alloc(const t_instruccion *inst, t_exec_ctx *ctx) {
     return continue_result;
 }
 
+t_exec_result syscall_free(const t_instruccion *inst, t_exec_ctx *ctx) {
+    if (!inst || !ctx) return error_result;
+
+    uint32_t addr_reg;
+    if (obt_reg_param_inst(inst, PARAM_1, &addr_reg) != 0) {
+        return error_result;
+    }
+
+    uint32_t free_addr;
+    if (obtener_valor_registro(ctx->registros, addr_reg, &free_addr) != 0) {
+        return error_result;
+    }
+
+    if (core_client_request_free(ctx->client, ctx->jid, free_addr) != 0) {
+        return error_result;
+    }
+
+    if (core_client_wait_free_ack(ctx->client) != 0) {
+        return error_result;
+    }
+
+    incrementar_pc(ctx->registros);
+    return continue_result;
+}
+
 static t_syscall_handler syscall_handlers[] = {
     [INST_EXIT] = syscall_exit,
     [INST_ALLOC] = syscall_alloc,
-    // [INST_FREE] = syscall_free,
+    [INST_FREE] = syscall_free,
     // [INST_LOAD_BATCH] = syscall_load_batch,
     // [INST_SAVE_CHECKPOINT] = syscall_save_checkpoint,
     // [INST_LOAD_CHECKPOINT] = syscall_load_checkpoint,

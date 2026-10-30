@@ -52,7 +52,7 @@ int core_client_request_page_frame(
 
 
 /// Request an allocation of the given 'size' from the Scheduler.
-int core_client_req_alloc(
+int core_client_request_alloc(
     t_core_client *client, 
     int jid, 
     uint32_t size
@@ -60,6 +60,16 @@ int core_client_req_alloc(
 
 /// Waits for the Scheduler to respond with the allocated logical address for the previous allocation request.
 int core_client_wait_alloc_addr(t_core_client *client, uint32_t *addr_out);
+
+int core_client_request_free(
+    t_core_client *client,
+    int jid,
+    uint32_t logic_addr
+);
+
+int core_client_wait_free_ack(
+    t_core_client *client
+);
 
 /// Checks if the scheduler has sent an interrupt signal to the core.
 /// Any package sent by the scheduler at this point (asyncronous) has to be an interruption signal.

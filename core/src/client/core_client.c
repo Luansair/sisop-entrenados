@@ -232,7 +232,7 @@ int core_client_request_page_frame(
     return 0;
 }
 
-int core_client_req_alloc( 
+int core_client_request_alloc( 
     t_core_client *client, 
     int jid, 
     uint32_t size) {
@@ -299,6 +299,59 @@ int core_client_wait_alloc_addr(
     *addr_out = logic_addr;
 
     package_destroy(pkg_resp);
+    return 0;
+}
+
+int core_client_request_free(
+    t_core_client *client,
+    int jid,
+    uint32_t logic_addr) {
+    if (!client) return -1;
+    if (connection_is_closed(client->conn_sched)) return -1;
+
+    t_buffer *buffer = buffer_create(0);
+    if (!buffer) return -1;
+
+    if (buffer_add_ui32(buffer, (uint32_t)jid) != 0) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    if (buffer_add_ui32(buffer, logic_addr) != 0) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    t_package *package = package_create(OP_REQ_FREE, buffer);
+    if (!package) {
+        buffer_destroy(buffer);
+        return -1;
+    }
+
+    if (protocol_send_package(client->conn_sched, package) != 0) {
+        package_destroy(package);
+        return -1;
+    }
+
+    package_destroy(package);
+    return 0;
+
+}
+
+int core_client_wait_free_ack(
+    t_core_client *client) {
+    if (!client) return -1;
+    if (connection_is_closed(client->conn_sched)) return -1;
+
+    t_package *pkg = NULL;
+    if (protocol_recv_package(client->conn_sched, &pkg) != 0) return -1;
+
+    if (package_get_op_code(pkg) != OP_FREE_ACK) {
+        package_destroy(pkg);
+        return -1;
+    }
+
+    package_destroy(pkg);
     return 0;
 }
 
