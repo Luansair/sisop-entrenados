@@ -135,4 +135,38 @@ void registrar_core_libre(int fd_core, const char *id_core);
 void manejar_devolucion_contexto(int fd_core);
 void enviar_job_a_core(int fd_core, t_pcb *pcb);
 
+// ------------------------------ SERVICIOS (Checkpoint 3) ------------------------------
+
+// Una solicitud de Servicio en espera: lo que llegó en la syscall, listo
+// para que el hilo del Servicio correspondiente la procese en FIFO.
+typedef struct {
+    uint32_t jid;
+    char *nombre_archivo;      // sólo para Loader (LOAD_BATCH); "" para los demás.
+    t_rango_fisico *rangos;    // [DireccionFisica;Tamaño] por cada página involucrada.
+    int cant_rangos;
+} t_solicitud_servicio;
+
+// Una cola FIFO por Servicio: cada uno atiende una única solicitud a la vez.
+extern t_lista_con_semaforos *cola_loader;
+extern t_lista_con_semaforos *cola_labeler;
+extern t_lista_con_semaforos *cola_logger;
+
+// Archivo de reportes del Logger (distinto del log del módulo).
+extern FILE *archivo_reportes;
+extern pthread_mutex_t mutex_archivo_reportes;
+
+// Los 3 Servicios comparten la única conexión a la Placa (socket_placa):
+// este mutex serializa cada round-trip de pedido/respuesta para que no se
+// intercalen los bytes de dos operaciones concurrentes en el socket.
+extern pthread_mutex_t mutex_socket_placa;
+
+void manejar_solicitud_syscall(int fd_core);
+void destruir_solicitud_servicio(t_solicitud_servicio *solicitud);
+void finalizar_servicio(t_solicitud_servicio *solicitud, const char *nombre_servicio);
+const char *nombre_syscall_a_string(t_tipo_syscall tipo);
+
+void *hilo_loader(void *arg);
+void *hilo_labeler(void *arg);
+void *hilo_logger(void *arg);
+
 #endif

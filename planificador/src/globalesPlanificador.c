@@ -45,6 +45,16 @@ pthread_mutex_t mutex_exec;
 int jobs_en_sistema = 0;
 pthread_mutex_t mutex_multiprogramacion;
 
+// ------------------------------ SERVICIOS (Checkpoint 3) ------------------------------
+
+t_lista_con_semaforos *cola_loader;
+t_lista_con_semaforos *cola_labeler;
+t_lista_con_semaforos *cola_logger;
+
+FILE *archivo_reportes;
+pthread_mutex_t mutex_archivo_reportes;
+pthread_mutex_t mutex_socket_placa;
+
 void leer_config_planificador(t_config *config)
 {
 	puerto_escucha = config_get_string_value(config, "PUERTO_ESCUCHA");
@@ -87,9 +97,20 @@ void liberar_recursos(int signal)
     destruir_lista_con_semaforos(cola_exit);
     destruir_lista_con_semaforos(cola_cores_libres);
 
+    // --- Colas de Servicios ---
+    destruir_lista_con_semaforos(cola_loader);
+    destruir_lista_con_semaforos(cola_labeler);
+    destruir_lista_con_semaforos(cola_logger);
+
     // --- Mutex propios ---
     pthread_mutex_destroy(&mutex_exec);
     pthread_mutex_destroy(&mutex_multiprogramacion);
+    pthread_mutex_destroy(&mutex_archivo_reportes);
+    pthread_mutex_destroy(&mutex_socket_placa);
+
+    // --- Archivo de reportes ---
+    if (archivo_reportes != NULL)
+        fclose(archivo_reportes);
 
     // --- Config y logger ---
     config_destroy(config_planificador);

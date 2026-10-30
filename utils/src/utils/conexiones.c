@@ -255,6 +255,127 @@ bool hay_datos_pendientes(int fd)
 	return poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN);
 }
 
+// --------------------------- SERVICIOS (Checkpoint 3) -------------------------------
+
+void enviar_solicitud_syscall(int fd_planificador, uint32_t jid, t_tipo_syscall tipo,
+							   const char *nombre_archivo,
+							   const t_rango_fisico *rangos, int cant_rangos)
+{
+	t_paquete *paquete = crear_paquete(SOLICITUD_SYSCALL);
+	cargar_uint32_a_paquete(paquete, jid);
+	cargar_int_a_paquete(paquete, (int)tipo);
+	// Siempre se manda el string (vacío si no aplica) para no tener framing
+	// condicional entre emisor y receptor.
+	cargar_string_a_paquete(paquete, (char *)(nombre_archivo ? nombre_archivo : ""));
+	cargar_int_a_paquete(paquete, cant_rangos);
+	for (int i = 0; i < cant_rangos; i++)
+	{
+		cargar_uint32_a_paquete(paquete, rangos[i].direccion_fisica);
+		cargar_uint32_a_paquete(paquete, rangos[i].tamanio);
+	}
+	enviar_paquete(paquete, fd_planificador);
+	eliminar_paquete(paquete);
+}
+
+void recibir_solicitud_syscall(int fd_core, uint32_t *jid, t_tipo_syscall *tipo,
+								char **nombre_archivo,
+								t_rango_fisico **rangos, int *cant_rangos)
+{
+	t_buffer *buffer = recibir_paquete(fd_core);
+
+	*jid = recibir_uint32_de_buffer(buffer);
+	*tipo = (t_tipo_syscall)recibir_int_de_buffer(buffer);
+	*nombre_archivo = recibir_string_de_buffer(buffer);
+	*cant_rangos = recibir_int_de_buffer(buffer);
+
+	*rangos = malloc(sizeof(t_rango_fisico) * (*cant_rangos));
+	for (int i = 0; i < *cant_rangos; i++)
+	{
+		(*rangos)[i].direccion_fisica = recibir_uint32_de_buffer(buffer);
+		(*rangos)[i].tamanio = recibir_uint32_de_buffer(buffer);
+	}
+
+	limpiar_buffer(buffer);
+}
+
+void enviar_lectura_datos(int fd_placa, uint32_t jid, uint32_t direccion_fisica, uint32_t tamanio)
+{
+	t_paquete *paquete = crear_paquete(LEER_DATOS);
+	cargar_uint32_a_paquete(paquete, jid);
+	cargar_uint32_a_paquete(paquete, direccion_fisica);
+	cargar_uint32_a_paquete(paquete, tamanio);
+	enviar_paquete(paquete, fd_placa);
+	eliminar_paquete(paquete);
+}
+
+void recibir_pedido_lectura(int fd_planificador, uint32_t *jid, uint32_t *direccion_fisica, uint32_t *tamanio)
+{
+	t_buffer *buffer = recibir_paquete(fd_planificador);
+
+	*jid = recibir_uint32_de_buffer(buffer);
+	*direccion_fisica = recibir_uint32_de_buffer(buffer);
+	*tamanio = recibir_uint32_de_buffer(buffer);
+
+	limpiar_buffer(buffer);
+}
+
+void enviar_datos_leidos(int fd_destino, const void *contenido, int tamanio)
+{
+	t_paquete *paquete = crear_paquete(DATOS_LEIDOS);
+	cargar_bytes_a_paquete(paquete, (void *)contenido, tamanio);
+	enviar_paquete(paquete, fd_destino);
+	eliminar_paquete(paquete);
+}
+
+bool recibir_datos_leidos(int fd_placa, void **contenido, int *tamanio)
+{
+	if (recibir_operacion(fd_placa) != DATOS_LEIDOS)
+		return false;
+
+	t_buffer *buffer = recibir_paquete(fd_placa);
+	*contenido = recibir_bytes_de_buffer(buffer, tamanio);
+	limpiar_buffer(buffer);
+	return true;
+}
+
+void enviar_escritura_datos(int fd_placa, uint32_t jid, uint32_t direccion_fisica, uint32_t tamanio, const void *contenido)
+{
+	t_paquete *paquete = crear_paquete(ESCRIBIR_DATOS);
+	cargar_uint32_a_paquete(paquete, jid);
+	cargar_uint32_a_paquete(paquete, direccion_fisica);
+	cargar_uint32_a_paquete(paquete, tamanio);
+	cargar_bytes_a_paquete(paquete, (void *)contenido, (int)tamanio);
+	enviar_paquete(paquete, fd_placa);
+	eliminar_paquete(paquete);
+}
+
+void recibir_pedido_escritura(int fd_planificador, uint32_t *jid, uint32_t *direccion_fisica, uint32_t *tamanio, void **contenido)
+{
+	t_buffer *buffer = recibir_paquete(fd_planificador);
+
+	*jid = recibir_uint32_de_buffer(buffer);
+	*direccion_fisica = recibir_uint32_de_buffer(buffer);
+	*tamanio = recibir_uint32_de_buffer(buffer);
+
+	int size;
+	*contenido = recibir_bytes_de_buffer(buffer, &size);
+
+	limpiar_buffer(buffer);
+}
+
+bool recibir_confirmacion_escritura(int fd_placa)
+{
+	return recibir_operacion(fd_placa) == OK;
+}
+
+void enviar_deslockeo_paginas(int fd_placa, uint32_t jid)
+{
+	t_paquete *paquete = crear_paquete(DESLOCKEO_PAGINAS);
+	cargar_uint32_a_paquete(paquete, jid);
+	enviar_paquete(paquete, fd_placa);
+	eliminar_paquete(paquete);
+}
+
 void liberar_conexion(int socket_cliente)
 {
 	if (socket_cliente > 0)

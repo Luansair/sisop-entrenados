@@ -33,7 +33,15 @@ typedef enum
 	SOLICITUD_JOB,
 	ENVIAR_JOB,
 	DEVOLUCION_CONTEXTO,
-	INTERRUPCION
+	INTERRUPCION,
+
+	// Checkpoint 3: syscalls de Servicios (Loader/Labeler/Logger) Core -> Planificador,
+	// y operaciones de memoria Planificador -> Placa.
+	SOLICITUD_SYSCALL,
+	LEER_DATOS,
+	DATOS_LEIDOS,
+	ESCRIBIR_DATOS,
+	DESLOCKEO_PAGINAS
 
 } op_code;
 
@@ -72,6 +80,28 @@ typedef struct
 {
 	uint32_t registros[CANT_REGISTROS_CONTEXTO];
 } t_contexto_ejecucion;
+
+/*
+ * Syscalls de Servicios (Loader/Labeler/Logger). LOAD_BATCH/LABEL/REPORT en
+ * el pseudocódigo del Job.
+ */
+typedef enum
+{
+	SYSCALL_LOAD_BATCH,
+	SYSCALL_LABEL,
+	SYSCALL_REPORT
+} t_tipo_syscall;
+
+/*
+ * Una syscall que opera sobre memoria puede abarcar más de una página: el
+ * Core traduce el rango lógico completo en uno de estos pares por cada
+ * página involucrada.
+ */
+typedef struct
+{
+	uint32_t direccion_fisica;
+	uint32_t tamanio;
+} t_rango_fisico;
 
 // ------------------------------------------------------------------
 // Armado / destrucción de paquetes

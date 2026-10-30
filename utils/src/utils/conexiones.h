@@ -122,6 +122,71 @@ bool recibir_interrupcion(int fd_planificador, uint32_t *jid, t_motivo_devolucio
  */
 bool hay_datos_pendientes(int fd);
 
+// --------------------------- SERVICIOS (Checkpoint 3) -------------------------------
+
+/**
+ * @brief El Core le pide al Planificador que ejecute una syscall de Servicio
+ * (LOAD_BATCH/LABEL/REPORT). "rangos" es un par [DireccionFisica;Tamaño] por
+ * cada página involucrada (la traducción ya la hizo la MMU del Core).
+ * "nombre_archivo" sólo aplica a LOAD_BATCH; para las demás se manda "".
+ */
+void enviar_solicitud_syscall(int fd_planificador, uint32_t jid, t_tipo_syscall tipo,
+							   const char *nombre_archivo,
+							   const t_rango_fisico *rangos, int cant_rangos);
+
+/**
+ * @brief Lado Planificador de enviar_solicitud_syscall(). *nombre_archivo y
+ * *rangos quedan reservados con malloc, el llamador debe hacer free de ambos.
+ */
+void recibir_solicitud_syscall(int fd_core, uint32_t *jid, t_tipo_syscall *tipo,
+								char **nombre_archivo,
+								t_rango_fisico **rangos, int *cant_rangos);
+
+/**
+ * @brief Pide a la Placa el contenido de un rango de memoria de un Job.
+ */
+void enviar_lectura_datos(int fd_placa, uint32_t jid, uint32_t direccion_fisica, uint32_t tamanio);
+
+/**
+ * @brief Lado Placa de enviar_lectura_datos(): recibe el pedido (ya se
+ * consumió el op_code LEER_DATOS del dispatcher).
+ */
+void recibir_pedido_lectura(int fd_planificador, uint32_t *jid, uint32_t *direccion_fisica, uint32_t *tamanio);
+
+/**
+ * @brief Respuesta de la Placa a una lectura: el contenido leído.
+ */
+void enviar_datos_leidos(int fd_destino, const void *contenido, int tamanio);
+
+/**
+ * @brief Espera la respuesta de enviar_lectura_datos(). *contenido queda
+ * reservado con malloc, el llamador debe hacer free. Devuelve false si la
+ * conexión se cerró o llegó un op_code inesperado.
+ */
+bool recibir_datos_leidos(int fd_placa, void **contenido, int *tamanio);
+
+/**
+ * @brief Pide a la Placa escribir contenido en un rango de memoria de un Job.
+ */
+void enviar_escritura_datos(int fd_placa, uint32_t jid, uint32_t direccion_fisica, uint32_t tamanio, const void *contenido);
+
+/**
+ * @brief Lado Placa de enviar_escritura_datos(). *contenido queda reservado
+ * con malloc, el llamador debe hacer free.
+ */
+void recibir_pedido_escritura(int fd_planificador, uint32_t *jid, uint32_t *direccion_fisica, uint32_t *tamanio, void **contenido);
+
+/**
+ * @brief Espera la confirmación (OK) de enviar_escritura_datos().
+ */
+bool recibir_confirmacion_escritura(int fd_placa);
+
+/**
+ * @brief Le avisa a la Placa que deslockee todas las páginas de un Job
+ * (fin de una syscall que opera sobre memoria). No espera respuesta.
+ */
+void enviar_deslockeo_paginas(int fd_placa, uint32_t jid);
+
 void liberar_conexion(int socket_cliente);
 
 #endif

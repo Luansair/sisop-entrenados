@@ -38,6 +38,20 @@ int main(int argc, char *argv[])
 	pthread_mutex_init(&mutex_exec, NULL);
 	pthread_mutex_init(&mutex_multiprogramacion, NULL);
 
+	// ---- Servicios (Loader/Labeler/Logger) ----
+	cola_loader  = crear_lista_con_semaforos();
+	cola_labeler = crear_lista_con_semaforos();
+	cola_logger  = crear_lista_con_semaforos();
+	pthread_mutex_init(&mutex_archivo_reportes, NULL);
+	pthread_mutex_init(&mutex_socket_placa, NULL);
+
+	archivo_reportes = fopen(path_reportes, "a");
+	if (archivo_reportes == NULL)
+	{
+		log_error(logger_planificador, "## No se pudo abrir el archivo de reportes <%s>", path_reportes);
+		exit(EXIT_FAILURE);
+	}
+
 	// ---- Job inicial (JID 0) ----
 	crear_job_inicial(path_job_inicial);
 
@@ -45,6 +59,15 @@ int main(int argc, char *argv[])
 	pthread_t hilo_corto_plazo;
 	pthread_create(&hilo_corto_plazo, NULL, planificador_corto_plazo, NULL);
 	pthread_detach(hilo_corto_plazo);
+
+	// ---- Hilos de Servicios (uno por Servicio: atienden una solicitud a la vez) ----
+	pthread_t hilo_loader_th, hilo_labeler_th, hilo_logger_th;
+	pthread_create(&hilo_loader_th, NULL, hilo_loader, NULL);
+	pthread_create(&hilo_labeler_th, NULL, hilo_labeler, NULL);
+	pthread_create(&hilo_logger_th, NULL, hilo_logger, NULL);
+	pthread_detach(hilo_loader_th);
+	pthread_detach(hilo_labeler_th);
+	pthread_detach(hilo_logger_th);
 
 	// Servidor multihilo para atender las conexiones entrantes de los Cores.
 	// El bind()/listen() se hacen acá, de forma sincrónica, antes de crear

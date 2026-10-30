@@ -73,6 +73,10 @@ void *atender_cliente_core(void *arg)
 			manejar_devolucion_contexto(fd_conexion);
 			break;
 
+		case SOLICITUD_SYSCALL:
+			manejar_solicitud_syscall(fd_conexion);
+			break;
+
 		case -1:
 			log_info(logger_planificador, "## Se desconectó el Core <%s> - FD: <%d>",
 					 identificador_core ? identificador_core : "desconocido", fd_conexion);
@@ -140,15 +144,17 @@ void manejar_devolucion_contexto(int fd_core)
 
 	case MOTIVO_SYSCALL_BLOQUEANTE:
 	case MOTIVO_PAGE_FAULT:
-		// Checkpoint 2 no genera estos motivos todavía (sin syscalls ni
-		// MMU); se deja resuelto para cuando el Core real los dispare.
+		// La solicitud de Servicio en sí llega por separado como
+		// SOLICITUD_SYSCALL (ver manejar_solicitud_syscall), que es quien
+		// va a reencolar este PCB en READY al terminar. Page Fault todavía
+		// no dispara la carga de página real: eso es tarea de la Placa/MMU.
 		pcb->estado = BLOCKED;
 		agregar_a_lista(cola_blocked, pcb);
 
 		log_info(logger_planificador,
 				 "## (%u) Pasa del estado EXEC al estado BLOCKED", jid);
-
-		liberar_cupo_multiprogramacion();
+		// El Job sigue "en el sistema" mientras está bloqueado: no se
+		// libera cupo de multiprogramación acá, eso es sólo para EXIT.
 		break;
 	}
 }
