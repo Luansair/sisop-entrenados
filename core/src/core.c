@@ -3,7 +3,9 @@
 #include "memory/mmu.h"
 #include "memory/page_result.h"
 #include "memory/page_run.h"
-#include "memory/logical_addr.h"
+#include "memory/physical_addresses.h"
+#include "memory/training_register_address_index.h"
+#include "memory/page_lock_ownership.h"
 
 #include "instruction/parser.h"
 #include "instruction/instruccion.h"
@@ -19,6 +21,7 @@
 #include <utils/math.h>
 
 #include <stdlib.h>
+#include <string.h>
 
 struct t_core {
 	t_registros   	 *registros;
@@ -29,10 +32,11 @@ struct t_core {
 	t_core_client 	 *client;					// For communication with other modules
 	t_log 		  	 *logger;
 
-	int 	 id;		   // ID of the Core
-	int 	 current_jid;  // ID of the Job being executed
-	uint32_t page_size;    // Received from placa after the handshake. Needed by the mmu.
-	uint32_t single_addr;  // For syscalls that only need a single address.
+	int 	 	   id;		   	  // ID of the Core
+	int 	 	   current_jid;   // ID of the Job being executed
+	uint32_t 	   page_size;     // Received from placa after the handshake. Needed by the mmu.
+	t_phys_addrs   phys_addrs;    // Set when decoding training instructions during translation.
+	
 	bool 	 run;
 	
 };
@@ -99,84 +103,116 @@ static int core_fetch_instruction(t_core *core) {
 	return 0;
 }
 
+
+static t_exec_result translate_range(t_core *core, uint32_t blogical_addr, uint32_t size) {
+	// Page run translation for memory operations that span multiple pages.
+	uint32_t cur_logic_addr = blogical_addr;
+	if (blogical_addr + size > UINT32_MAX) {
+		log_error(core->logger, "Logical address overflow for instruction: %s", core->current_instruction_str);
+		return error_result;
+	}
+	uint32_t end_logic_addr = blogical_addr + size;
+	
+	// Logical addresses are in contiguos pages (no jumping).
+	while (cur_logic_addr < end_logic_addr) {
+		uint32_t phys_addr;
+
+		t_page_result page_result = mmu_translate(
+			core->mmu,
+			core->current_jid,
+			cur_logic_addr,
+			&phys_addr
+		);
+
+		if (page_result == PAGE_FAULT) {
+			return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_PAGE_FAULT};
+		} else if (page_result == PAGE_ERROR) {
+			return error_result;
+		}
+		uint32_t offset = cur_logic_addr % core->page_size;
+		uint32_t bytes_in_page = core->page_size - offset;
+		uint32_t chunk = min_ui32(bytes_in_page, end_logic_addr - cur_logic_addr);
+
+		t_page_run page_run = {
+			.phys_addr = phys_addr,
+			.length = chunk
+		};
+
+		if (run_array_add(core->page_runs, page_run) == -1) return error_result;
+		cur_logic_addr += chunk;
+	}
+	return continue_result;
+}
+
+static t_exec_result translate_training_addrs(
+	t_core *core, 
+	t_logic_addrs *addrs) {
+
+	t_phys_addrs translated;
+	int ai;  // Address index.
+	for (ai = 0; ai < MAX_TRAIN_REGS; ai ++) {
+		t_page_result r = mmu_translate(
+		core->mmu,
+		core->current_jid,
+		addrs->lav[ai],
+		&translated.pav[ai]
+		);
+		if (r == PAGE_FAULT) 
+			return (t_exec_result) {
+				.status = EXEC_YIELD, 
+				.reason = REASON_PAGE_FAULT
+			};
+		
+		if (r != PAGE_OK) return error_result;
+	}
+	return continue_result;
+}
+
 /// Decodes the current instruction and prepares it for execution.
 /// If the instruction involves memory operations, it translates logical addresses to physical addresses.
-/// The decoded instruction and array of page runs has to be cleared before the next instruction.
+/// The decoded instruction, array of page runs and physical addresses has to be cleared before the next instruction.
 static t_exec_result core_decode(t_core *core) {
 	if (!core || !core->current_instruction_str) return error_result;
 
 	core->current_instruction = parse_instruction(core->current_instruction_str);
 	if (!core->current_instruction) return error_result;
 
-	if (inst_needs_addr_translation(core->current_instruction)) {
-		uint32_t raw_logic_addr;
-		uint32_t size;
-		if (solve_mem_operands(
-			core->current_instruction, 
-			core->registros, 
-			&raw_logic_addr, 
-			&size) == -1
-		) return error_result;
+	t_mem_operands ops;
+	if (mem_operands_resolve(
+		core->current_instruction,
+		core->registros,
+		&ops) != 0) 
+		return error_result;
 
-		bool single_address = inst_has_single_address(core->current_instruction);
+	switch (ops.kind) {
+	case MEM_OP_NONE: 
+		return continue_result;
 
-		// Single address translation. 
-		if (single_address) {
-			uint32_t phys_addr;
-			t_page_result page_result = mmu_translate(
-				core->mmu,
-				core->current_jid,
-				raw_logic_addr,
-				&phys_addr
-			);
-			if (page_result == PAGE_OK) {
-				core->single_addr = phys_addr;
-				return continue_result;
-			} else if (page_result == PAGE_FAULT) {
-				return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_PAGE_FAULT};
-			} else {
-				return error_result;
-			}
-		}
-
-		// Page run translation for memory operations that span multiple pages.
-		uint32_t cur_logic_addr = raw_logic_addr;
-		if (raw_logic_addr + size > UINT32_MAX) {
-			log_error(core->logger, "Logical address overflow for instruction: %s", core->current_instruction_str);
-			return error_result;
-		}
-		uint32_t end_logic_addr = raw_logic_addr + size;
-		
-		// Logical addresses are in contiguos pages (no jumping).
-		while (cur_logic_addr < end_logic_addr) {
-			uint32_t phys_addr;
-
-			t_page_result page_result = mmu_translate(
-				core->mmu,
-				core->current_jid,
-				cur_logic_addr,
-				&phys_addr
-			);
-
-			if (page_result == PAGE_FAULT) {
-				return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_PAGE_FAULT};
-			} else if (page_result == PAGE_ERROR) {
-				return error_result;
-			}
-			uint32_t offset = cur_logic_addr % core->page_size;
-			uint32_t bytes_in_page = core->page_size - offset;
-			uint32_t chunk = min_ui32(bytes_in_page, end_logic_addr - cur_logic_addr);
-
-			t_page_run page_run = {
-				.phys_addr = phys_addr,
-				.length = chunk
-			};
-
-			if (run_array_add(core->page_runs, page_run) == -1) return error_result;
-			cur_logic_addr += chunk;
-		}
+	case MEM_OP_SINGLE: {
+		uint32_t phys_addr;
+		t_page_result r = mmu_translate(
+			core->mmu, 
+			core->current_jid, 
+			ops.base_logic_addr, 
+			&phys_addr);
+		if (r == PAGE_FAULT) return (t_exec_result){EXEC_YIELD, REASON_PAGE_FAULT};
+		if (r != PAGE_OK) return error_result;
+		t_page_run run = {.phys_addr = phys_addr, .length = 0};
+		run_array_add(core->page_runs, run);
+		return continue_result;
 	}
-	return continue_result;
+
+	case MEM_OP_RANGE: {
+		return translate_range(core, ops.base_logic_addr, ops.size);
+	}
+	
+	case MEM_OP_TRAIN: {
+		return translate_training_addrs(core, &ops.addrs);
+	}
+	default:
+		//log algo;
+		return error_result;
+	}
 }
 
 // Change name and responsability to core_dispatcher. 
@@ -191,12 +227,11 @@ t_exec_result core_execute(t_core *core) {
 			.jid = core->current_jid,
 			.registros = core->registros,
 			.client = core->client,
-			.page_runs = core->page_runs,
-			.single_addr = core->single_addr
+			.page_runs = core->page_runs
 		});
 		
 	} else if (es_training(core->current_instruction)) {
-		log_info(core->logger, "Not implemented.");
+		log_error(core->logger, "Not implemented.");
 		return error_result;
 
 	} else if (execute_basic_inst(core->current_instruction, core->registros) == -1) {
@@ -275,7 +310,7 @@ t_core *core_create(
 	}
 
 	core->page_size = page_size;
-	core->mmu = mmu_create(client, page_size);  // Using the provided page size.
+	core->mmu = mmu_create(client, page_size);
 	if (!core->mmu) {
 		destruir_registros(core->registros);
 		run_array_destroy(core->page_runs);
@@ -283,18 +318,13 @@ t_core *core_create(
 		return NULL;
 	}
 
+	memset(&core->phys_addrs, 0, sizeof(core->phys_addrs));
+	core->logger = logger;
 	core->client = client;
-
 	core->id = core_id;
 	core->current_jid = -1;
-
 	core->current_instruction = NULL;
 	core->current_instruction_str = NULL;
-
-	core->single_addr = 0;
-
-	core->logger = logger;
-
 	core->run = false;
 
 	return core;
