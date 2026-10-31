@@ -54,13 +54,13 @@ int run_array_add(t_page_run_array *array, t_page_run run) {
     return 0;
 }
 
-int run_array_get(t_page_run_array *array, size_t index, t_page_run *out) {
+int run_array_get(const t_page_run_array *array, size_t index, t_page_run *out) {
     if (!array || index >= array->size || !out) return -1;
 
     *out = array->runs[index];
     return 0;
 }
 
-size_t run_array_size(t_page_run_array *array) {
+size_t run_array_size(const t_page_run_array *array) {
     return array ? array->size : 0;
 }
