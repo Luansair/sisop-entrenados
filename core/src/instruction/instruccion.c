@@ -3,26 +3,26 @@
 #include <string.h>
 
 // Array indicating whether each instruction requires address translation.
-static const bool needs_addr[] = {
-    [INST_NOOP] = false,
-    [INST_EXIT] = false,
-    [INST_SET] = false,
-    [INST_SUM] = false,
-    [INST_SUB] = false,
-    [INST_JNZ] = false,
-    [INST_FORWARD] = false,
-    [INST_BACKWARD] = false,
-    [INST_UPDATE] = false,
-    [INST_ALLOC] = false,
-    [INST_FREE] = true,
-    [INST_LOAD_BATCH] = true,
-    [INST_LABEL] = true,
-    [INST_REPORT] = true,
-    [INST_SAVE_CHECKPOINT] = true,
-    [INST_LOAD_CHECKPOINT] = true,
-    [INST_DELETE_CHECKPOINT] = false,
-    [INST_INIT_JOB] = false,
-    [INST_UNKNOWN] = false
+static const t_page_lock_policy pl_policy[] = {
+    [INST_NOOP] = PL_POLICY_NONE,
+    [INST_EXIT] = PL_POLICY_NONE,
+    [INST_SET] = PL_POLICY_NONE,
+    [INST_SUM] = PL_POLICY_NONE,
+    [INST_SUB] = PL_POLICY_NONE,
+    [INST_JNZ] = PL_POLICY_NONE,
+    [INST_FORWARD] = PL_POLICY_CORE_OWNS,
+    [INST_BACKWARD] = PL_POLICY_CORE_OWNS,
+    [INST_UPDATE] = PL_POLICY_CORE_OWNS,
+    [INST_ALLOC] = PL_POLICY_NONE,
+    [INST_FREE] = PL_POLICY_CORE_OWNS,
+    [INST_LOAD_BATCH] = PL_POLICY_TRANSFERRED,
+    [INST_LABEL] = PL_POLICY_TRANSFERRED,
+    [INST_REPORT] = PL_POLICY_TRANSFERRED,
+    [INST_SAVE_CHECKPOINT] = PL_POLICY_TRANSFERRED,
+    [INST_LOAD_CHECKPOINT] = PL_POLICY_TRANSFERRED,
+    [INST_DELETE_CHECKPOINT] = PL_POLICY_NONE,
+    [INST_INIT_JOB] = PL_POLICY_NONE,
+    [INST_UNKNOWN] = PL_POLICY_NONE
 };
 
 struct t_parametro {
@@ -145,29 +145,13 @@ bool es_syscall(const t_instruccion *inst) {
     return inst->tipo == TYPE_BLOCK_SYS || inst->tipo == TYPE_NON_BLOCK_SYS;
 }
 
-bool es_syscall_bloqueante(const t_instruccion *inst) {
-    if (!inst) return false;
-    return inst->tipo == TYPE_BLOCK_SYS;
-}
-
 bool es_training(const t_instruccion *inst) {
     if (!inst) return false;
     return inst->tipo == TYPE_TRAINING;
 }
 
-bool inst_modify_pc(const t_instruccion *inst) {
-    if (!inst) return false;
-    return inst->nombre == INST_JNZ;
-}
+t_page_lock_policy inst_page_lock_policy(const t_instruccion *inst) {
+    if (!inst) return PL_POLICY_NONE;
 
-bool inst_needs_addr_translation(const t_instruccion *inst) {
-    if (!inst) return false;
-    if (inst->nombre >= INST_UNKNOWN) return false; // Out of bounds check
-    return needs_addr[inst->nombre];
-}
-
-bool inst_has_single_address(const t_instruccion *inst) {
-    if (!inst) return false;
-    if (inst->nombre >= INST_UNKNOWN) return false; // Out of bounds check
-    return inst->nombre == INST_FREE;
+    return pl_policy[inst->nombre]; 
 }

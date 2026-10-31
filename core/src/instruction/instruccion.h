@@ -1,7 +1,9 @@
 #ifndef CORE_INSTRUCCION_H
 #define CORE_INSTRUCCION_H
 
-#include "../registros.h"
+#include <registros.h>
+#include <memory/page_lock_policy.h>
+
 #include <stdbool.h>
 
 typedef enum {
@@ -94,20 +96,12 @@ int obt_str_param_inst(const t_instruccion *inst, orden_parametro orden, char **
 int obt_tipo_param_inst(const t_instruccion *inst, orden_parametro orden, tipo_parametro *tipo);
 
 bool es_syscall(const t_instruccion *inst);
-bool es_syscall_bloqueante(const t_instruccion *inst);
+
 bool es_training(const t_instruccion *inst);
 
-/// Determines if the instruction modifies the program counter (PC). 
-/// For example, a jump instruction would return true.
-bool inst_modify_pc(const t_instruccion *inst);
-
-/// Determines if the instruction needs address translation.
-/// For example, a load instruction would return true.
-bool inst_needs_addr_translation(const t_instruccion *inst);
-
-/// Determines if the instruction has a single address to translate or not.
-/// For example, a Load instruction would return false since it needs one or more page_runs.
-/// A Free instruction would return true since it needs a single page_run.
-bool inst_has_single_address(const t_instruccion *inst);
+/// @brief Returns the page lock policy of the instruction
+/// @param inst Instruction to get the policy from.
+/// @return The page lock policy.
+t_page_lock_policy inst_page_lock_policy(const t_instruccion *inst);
 
 #endif // CORE_INSTRUCCION_H

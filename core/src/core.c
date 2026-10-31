@@ -36,7 +36,7 @@ struct t_core {
 	int 	 	   current_jid;   // ID of the Job being executed
 	uint32_t 	   page_size;     // Received from placa after the handshake. Needed by the mmu.
 	t_phys_addrs   phys_addrs;    // Set when decoding training instructions during translation.
-	
+	t_page_lock_owner pl_own;     // Who is responsible of unlocking the pages.
 	bool 	 run;
 	
 };
@@ -55,6 +55,8 @@ void core_cleanup(t_core *core) {
 		core->current_instruction_str = NULL;
 	}
 	run_array_clear(core->page_runs);
+	memset(&core->phys_addrs, 0, sizeof(core->phys_addrs));
+	core->pl_own = PAGE_LOCK_NONE;
 }
 
 /// Requests a new job from the scheduler and updates the core's context.
@@ -123,12 +125,12 @@ static t_exec_result translate_range(t_core *core, uint32_t blogical_addr, uint3
 			cur_logic_addr,
 			&phys_addr
 		);
-
-		if (page_result == PAGE_FAULT) {
+		if (page_result == PAGE_OK) {
+			core->pl_own = PAGE_LOCK_CORE_OWNS;
+		} else if (page_result == PAGE_FAULT) {
 			return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_PAGE_FAULT};
-		} else if (page_result == PAGE_ERROR) {
-			return error_result;
-		}
+		} else return error_result;
+
 		uint32_t offset = cur_logic_addr % core->page_size;
 		uint32_t bytes_in_page = core->page_size - offset;
 		uint32_t chunk = min_ui32(bytes_in_page, end_logic_addr - cur_logic_addr);
@@ -155,15 +157,16 @@ static t_exec_result translate_training_addrs(
 		core->mmu,
 		core->current_jid,
 		addrs->lav[ai],
-		&translated.pav[ai]
-		);
-		if (r == PAGE_FAULT) 
+		&translated.pav[ai]);
+
+		if (r == PAGE_OK) {
+			core->pl_own = PAGE_LOCK_CORE_OWNS;
+		} else if (r == PAGE_FAULT) {
 			return (t_exec_result) {
 				.status = EXEC_YIELD, 
 				.reason = REASON_PAGE_FAULT
 			};
-		
-		if (r != PAGE_OK) return error_result;
+		} else return error_result;
 	}
 	return continue_result;
 }
@@ -195,10 +198,13 @@ static t_exec_result core_decode(t_core *core) {
 			core->current_jid, 
 			ops.base_logic_addr, 
 			&phys_addr);
+
 		if (r == PAGE_FAULT) return (t_exec_result){EXEC_YIELD, REASON_PAGE_FAULT};
 		if (r != PAGE_OK) return error_result;
+
 		t_page_run run = {.phys_addr = phys_addr, .length = 0};
 		run_array_add(core->page_runs, run);
+		core->pl_own = PAGE_LOCK_CORE_OWNS;
 		return continue_result;
 	}
 
@@ -242,45 +248,51 @@ t_exec_result core_execute(t_core *core) {
 	return continue_result;
 }
 
-static t_exec_result core_cycle(t_core *core) {
-	if (!core) return error_result;
+/// @brief Does the fetch, decode and execute of an instruction. 
+/// Then checks interruptions from Sched.
+static t_exec_result core_cycle_steps(t_core *core) {
 
 	// Fetch the next instruction.
 	if (core_fetch_instruction(core) == -1) {
 		log_error(core->logger, "Failed to fetch instruction for JID: %d", core->current_jid);
-		core_cleanup(core);
 		return error_result;
 	}
 
-	// Decode the instruction.
-	t_exec_result decode_result = core_decode(core);
-	if (decode_result.status != EXEC_CONTINUE) {
-		core_cleanup(core);
-		return decode_result;
+	// Decode the instruction;
+	t_exec_result dr = core_decode(core);
+	if (dr.status != EXEC_CONTINUE) return dr;
+
+	// Execute the instruction
+	t_exec_result er = core_execute(core);
+	if (er.status == EXEC_ERROR) return error_result;
+
+	// Re check page lock ownership using the policy
+	if (inst_page_lock_policy(core->current_instruction) == PL_POLICY_TRANSFERRED) {
+		core->pl_own = PAGE_LOCK_TRANSFERRED;
 	}
 
-	// Execute the instruction.
-	t_exec_result exec_result = core_execute(core);
+	if (er.status == EXEC_YIELD) return er;
 
-	if (exec_result.status != EXEC_CONTINUE) {
-		core_cleanup(core);
-		return exec_result;
-	}
-
+	// Check for interrupts
 	bool has_interrupt = false;
-	// Check for interrupts.
-	if (core_has_interrupt(core, &has_interrupt) == -1) {
-		core_cleanup(core);
-		return error_result;
-	}
+	if (core_has_interrupt(core, &has_interrupt) != 0) return error_result;
+	if (has_interrupt) return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_INTERRUPT};
 
-	if (has_interrupt) {
-		core_cleanup(core);
-		return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_INTERRUPT};
-	}
+	return er;
+}
 
-	core_cleanup(core);  // Clean up before the next cycle.
-	return exec_result;
+/// @brief Runs one full instruction cycle: steps, page lock resolution and cleanup.
+static t_exec_result core_cycle(t_core *core) {
+	if (!core) return error_result;
+
+	t_exec_result r = core_cycle_steps(core);
+
+	if (core->pl_own == PAGE_LOCK_CORE_OWNS) {
+		core_client_req_unlock_pages(core->client, core->current_jid);
+	}
+	// Clean up before the next cycle.
+	core_cleanup(core);
+	return r;
 }
 
 // ========== Public Functions ==========
@@ -325,6 +337,7 @@ t_core *core_create(
 	core->current_jid = -1;
 	core->current_instruction = NULL;
 	core->current_instruction_str = NULL;
+	core->pl_own = PAGE_LOCK_NONE;
 	core->run = false;
 
 	return core;
@@ -346,7 +359,7 @@ int core_run(t_core *core) {
 			case EXEC_CONTINUE: continue;
 			case EXEC_YIELD:
 				if (core_yield_to_scheduler(core, r.reason) == -1) {
-					log_error(core->logger, "Failed to get new job from Scheduler");
+					log_error(core->logger, "Failed to get new job from Scheduler.");
 					return -1;
 				}
 				continue;

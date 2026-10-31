@@ -101,4 +101,6 @@ int core_client_request_instruction(
     char **inst_out
 );
 
+int core_client_req_unlock_pages(t_core_client *client, int jid);
+
 #endif // ENTRENADOS_CORE_CLIENT_H

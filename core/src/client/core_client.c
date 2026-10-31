@@ -514,3 +514,7 @@ int core_client_request_instruction(
     package_destroy(pkg_resp);
     return 0;
 }
+
+int core_client_req_unlock_pages(t_core_client *client, int jid) {
+    return 0;
+}
