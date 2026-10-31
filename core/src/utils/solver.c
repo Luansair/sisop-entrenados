@@ -11,17 +11,9 @@ int solve_alloc(t_instruccion *inst, t_registros *regs, t_mem_operands *operands
     return 0;
 }
 
+/// @brief This syscall uses the logical address so no translation is needed...
 int solve_free(t_instruccion *inst, t_registros *regs, t_mem_operands *operands_out) {
-    reg_name addr_reg;
-    if (obt_reg_param_inst(inst, PARAM_1, &addr_reg) == -1) return -1;
-
-    uint32_t free_addr;
-    if (obtener_valor_registro(regs, addr_reg, &free_addr) == -1) return -1;
-
-    operands_out->kind = MEM_OP_SINGLE;
-    operands_out->base_logic_addr = free_addr;
-    operands_out->size = 0; // FREE doesn't have a size parameter
-
+    operands_out->kind = MEM_OP_NONE;
     return 0;
 }
 
