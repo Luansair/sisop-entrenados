@@ -1,5 +1,6 @@
 #include "mmu.h"
 #include "page_table.h"
+
 #include <stdlib.h>
 
 struct t_mmu {
@@ -25,15 +26,15 @@ void mmu_destroy(t_mmu *mmu) {
     }
 }
 
-int mmu_split(
+int mmu_page(
     t_mmu *mmu, 
-    uint32_t raw_log_addr,
-    t_logical_addr *log_addr_out) {
+    uint32_t logic_addr,
+    t_paged_addr *paged_out) {
     if (mmu == NULL) return -1;
-    if (log_addr_out == NULL) return -1;
+    if (paged_out == NULL) return -1;
 
-    log_addr_out->n_page = raw_log_addr / mmu->page_size;
-    log_addr_out->offset = raw_log_addr % mmu->page_size;
+    paged_out->n_page = logic_addr / mmu->page_size;
+    paged_out->offset = logic_addr % mmu->page_size;
 
     return 0; 
 }
@@ -41,11 +42,11 @@ int mmu_split(
 int mmu_join(
     t_mmu *mmu, 
     uint32_t frame, 
-    t_logical_addr log_addr, 
+    t_paged_addr paged_addr, 
     uint32_t *phys_addr_out) {
     if (phys_addr_out == NULL) return -1;
 
-    uint32_t phys_addr = frame * mmu->page_size + log_addr.offset;
+    uint32_t phys_addr = frame * mmu->page_size + paged_addr.offset;
 
     *phys_addr_out = phys_addr;
 
@@ -55,22 +56,22 @@ int mmu_join(
 t_page_result mmu_translate(
     t_mmu *mmu, 
     int jid, 
-    uint32_t raw_log_addr, 
+    uint32_t logic_addr, 
     uint32_t *phys_addr_out) {
     if (mmu == NULL) return PAGE_ERROR;
     if (phys_addr_out == NULL) return PAGE_ERROR;
 
-    t_logical_addr log_addr;
-    if (mmu_split(mmu, raw_log_addr, &log_addr) != 0) {
+    t_paged_addr paged_addr;
+    if (mmu_page(mmu, logic_addr, &paged_addr) != 0) {
         return PAGE_ERROR;
     }
 
     uint32_t frame;
-    t_page_result result = page_table_lookup(mmu->client, jid, log_addr.n_page, &frame);
+    t_page_result result = page_table_lookup(mmu->client, jid, paged_addr.n_page, &frame);
     if (result != PAGE_OK) return result;
 
     uint32_t phys_addr;
-    if (mmu_join(mmu, frame, log_addr, &phys_addr) != 0) return PAGE_ERROR;
+    if (mmu_join(mmu, frame, paged_addr, &phys_addr) != 0) return PAGE_ERROR;
 
     *phys_addr_out = phys_addr;
     return PAGE_OK;

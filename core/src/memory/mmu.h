@@ -2,7 +2,8 @@
 #define CORE_MMU_H
 
 #include <stdint.h>
-#include "logical_addr.h"
+#include <memory/paged_addr.h>
+
 #include "../client/core_client.h"
 #include "page_result.h"
 
@@ -21,25 +22,25 @@ void mmu_destroy(t_mmu *mmu);
 /**
  * Splits a raw logical memory address into its page number and offset within the page.
  */
-int mmu_split(
+int mmu_page(
     t_mmu *mmu,
-    uint32_t raw_log_addr,
-    t_logical_addr *log_addr_out);
+    uint32_t logic_addr,
+    t_paged_addr *paged_out);
 
 /**
-* Joins a physical memory frame and a logical memory address into a physical memory segment.
+* Joins a physical memory frame and a paginated logical memory address into a physical memory.
  */
 int mmu_join(
     t_mmu *mmu, 
     uint32_t frame, 
-    t_logical_addr log_addr, 
+    t_paged_addr paged_addr, 
     uint32_t *phys_addr_out);
 
 /**
  * Translates a raw logical memory address to a physical memory address.
  * @param c The Core module's client which connects with the Placa (memory) module.
  * @param jid The job ID.
- * @param raw_log_addr The raw logical memory address to translate.
+ * @param logic_addr The raw logical memory address to translate.
  * @param page_size The size of each page in bytes.
  * @param phys_addr_out A pointer to the location where the resulting physical memory address will be stored.
  * @return The result of the translation.
@@ -47,7 +48,7 @@ int mmu_join(
 t_page_result mmu_translate(
     t_mmu *mmu, 
     int jid, 
-    uint32_t raw_log_addr,
+    uint32_t logic_addr,
     uint32_t *phys_addr_out
 );
 
