@@ -80,7 +80,7 @@ int main(int argc, char *argv[]) {
 
     t_connection *sched_connection = core_connect_to_scheduler(sched_ip, sched_port);
     if (!sched_connection) {
-        log_error(logger, "No se pudo conectar al Planificador en %s:%s", sched_ip, sched_port);
+        log_error(logger, "## No se pudo conectar a Planificador en %s:%s", sched_ip, sched_port);
         cleanup(resources);
         return EXIT_FAILURE;
     }
@@ -89,7 +89,7 @@ int main(int argc, char *argv[]) {
     uint32_t page_size;
     t_connection *placa_connection = core_connect_to_placa(placa_ip, placa_port, &page_size);
     if (!placa_connection) {
-        log_error(logger, "No se pudo conectar a la Placa en %s:%s", placa_ip, placa_port);
+        log_error(logger, "## No se pudo conectar a Placa en %s:%s", placa_ip, placa_port);
         cleanup(resources);
         return EXIT_FAILURE;
     }
