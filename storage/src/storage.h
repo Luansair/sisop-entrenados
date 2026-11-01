@@ -34,6 +34,9 @@ extern int socket_escucha_storage;
 extern pthread_t hilo_servidor_storage;
 
 void leer_config_storage(t_config *config);
+bool inicializar_filesystem(void);
+void ejecutar_comando_filesystem(const char *linea);
+void destruir_filesystem(void);
 
 /**
  * @brief Crea el servidor multihilo que atiende las conexiones entrantes

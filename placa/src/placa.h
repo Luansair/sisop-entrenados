@@ -36,6 +36,20 @@ extern int socket_escucha_placa;
 extern pthread_t hilo_servidor_placa;
 
 void leer_config_placa(t_config *config);
+bool inicializar_memoria(void);
+bool crear_job_memoria(uint32_t jid, const char *path);
+bool finalizar_job_memoria(uint32_t jid);
+bool asignar_memoria_job(uint32_t jid, uint32_t tamanio, uint32_t *direccion);
+bool liberar_memoria_job(uint32_t jid, uint32_t direccion);
+bool obtener_marco_job(uint32_t jid, uint32_t pagina, uint32_t *marco, t_resultado_memoria *resultado);
+bool cargar_pagina_job(uint32_t jid, uint32_t pagina);
+bool obtener_instruccion_job(uint32_t jid, uint32_t pc, char **instruccion);
+bool leer_memoria_job(uint32_t jid, uint32_t direccion, uint32_t tamanio, void **contenido);
+bool escribir_memoria_job(uint32_t jid, uint32_t direccion, uint32_t tamanio, const void *contenido);
+void deslockear_paginas_job(uint32_t jid);
+void mostrar_info_memoria(void);
+void mostrar_jobs_memoria(void);
+void destruir_memoria(void);
 
 /**
  * @brief Crea el servidor multihilo que atiende las conexiones entrantes

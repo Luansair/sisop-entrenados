@@ -122,7 +122,7 @@ extern pthread_mutex_t mutex_multiprogramacion;
 
 void planificar_largo_plazo(void);
 void liberar_cupo_multiprogramacion(void);
-void crear_job_inicial(const char *path_job_inicial);
+bool crear_job_inicial(const char *path_job_inicial);
 void finalizar_job(t_pcb *pcb);
 void destruir_pcb(void *elemento);
 t_pcb *buscar_pcb(uint32_t jid);

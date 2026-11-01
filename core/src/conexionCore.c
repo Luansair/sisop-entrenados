@@ -21,4 +21,9 @@ void conectar_con_placa(void)
 	enviar_handshake(socket_placa, nombre);
 	enviar_mensaje_de_prueba(logger_core, socket_placa, nombre);
 	free(nombre);
+	if (!placa_obtener_tam_pagina(socket_placa, &tam_pagina_core) || tam_pagina_core == 0)
+	{
+		log_error(logger_core, "No se pudo obtener el tamaño de página de la Placa");
+		exit(EXIT_FAILURE);
+	}
 }

@@ -97,11 +97,13 @@ bool recibir_job(int fd_core, uint32_t *jid, t_contexto_ejecucion *contexto, cha
  * Job al liberar el Core (fin de quantum, EXIT, syscall bloqueante, etc).
  */
 void enviar_devolucion_contexto(int fd_planificador, uint32_t jid, const t_contexto_ejecucion *contexto, t_motivo_devolucion motivo);
+void enviar_devolucion_contexto_con_pagina(int fd_planificador, uint32_t jid, const t_contexto_ejecucion *contexto, t_motivo_devolucion motivo, uint32_t pagina);
 
 /**
  * @brief Lado Planificador de enviar_devolucion_contexto().
  */
 void recibir_devolucion_contexto(int fd_core, uint32_t *jid, t_contexto_ejecucion *contexto, t_motivo_devolucion *motivo);
+void recibir_devolucion_contexto_con_pagina(int fd_core, uint32_t *jid, t_contexto_ejecucion *contexto, t_motivo_devolucion *motivo, uint32_t *pagina);
 
 /**
  * @brief El Planificador le avisa a un Core que debe desalojar al Job que
@@ -133,6 +135,9 @@ bool hay_datos_pendientes(int fd);
 void enviar_solicitud_syscall(int fd_planificador, uint32_t jid, t_tipo_syscall tipo,
 							   const char *nombre_archivo,
 							   const t_rango_fisico *rangos, int cant_rangos);
+void enviar_solicitud_syscall_ext(int fd_planificador, uint32_t jid, t_tipo_syscall tipo,
+								  const char *nombre_archivo, uint32_t argumento,
+								  const t_rango_fisico *rangos, int cant_rangos);
 
 /**
  * @brief Lado Planificador de enviar_solicitud_syscall(). *nombre_archivo y
@@ -141,6 +146,20 @@ void enviar_solicitud_syscall(int fd_planificador, uint32_t jid, t_tipo_syscall 
 void recibir_solicitud_syscall(int fd_core, uint32_t *jid, t_tipo_syscall *tipo,
 								char **nombre_archivo,
 								t_rango_fisico **rangos, int *cant_rangos);
+void recibir_solicitud_syscall_ext(int fd_core, uint32_t *jid, t_tipo_syscall *tipo,
+								   char **nombre_archivo, uint32_t *argumento,
+								   t_rango_fisico **rangos, int *cant_rangos);
+
+bool placa_crear_job(int fd, uint32_t jid, const char *path);
+bool placa_finalizar_job(int fd, uint32_t jid);
+bool placa_asignar_memoria(int fd, uint32_t jid, uint32_t tamanio, uint32_t *direccion);
+bool placa_liberar_memoria(int fd, uint32_t jid, uint32_t direccion);
+bool placa_obtener_marco(int fd, uint32_t jid, uint32_t pagina, uint32_t *marco, t_resultado_memoria *resultado);
+bool placa_cargar_pagina(int fd, uint32_t jid, uint32_t pagina);
+bool placa_obtener_instruccion(int fd, uint32_t jid, uint32_t pc, char **instruccion);
+bool placa_leer_datos(int fd, uint32_t jid, uint32_t direccion_fisica, uint32_t tamanio, void **contenido, int *size);
+bool placa_escribir_datos(int fd, uint32_t jid, uint32_t direccion_fisica, uint32_t tamanio, const void *contenido);
+bool placa_obtener_tam_pagina(int fd, uint32_t *tamanio);
 
 /**
  * @brief Pide a la Placa el contenido de un rango de memoria de un Job.

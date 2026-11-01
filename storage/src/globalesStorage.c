@@ -35,6 +35,7 @@ void liberar_recursos(int signal)
 	log_info(logger_storage, "## Apagando Storage");
 
 	liberar_conexion(socket_escucha_storage);
+	destruir_filesystem();
 
 	config_destroy(config_storage);
 	log_destroy(logger_storage);

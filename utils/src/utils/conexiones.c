@@ -197,15 +197,27 @@ bool recibir_job(int fd_core, uint32_t *jid, t_contexto_ejecucion *contexto, cha
 
 void enviar_devolucion_contexto(int fd_planificador, uint32_t jid, const t_contexto_ejecucion *contexto, t_motivo_devolucion motivo)
 {
+	enviar_devolucion_contexto_con_pagina(fd_planificador, jid, contexto, motivo, 0);
+}
+
+void enviar_devolucion_contexto_con_pagina(int fd_planificador, uint32_t jid, const t_contexto_ejecucion *contexto, t_motivo_devolucion motivo, uint32_t pagina)
+{
 	t_paquete *paquete = crear_paquete(DEVOLUCION_CONTEXTO);
 	cargar_uint32_a_paquete(paquete, jid);
 	cargar_bytes_a_paquete(paquete, (void *)contexto->registros, sizeof(contexto->registros));
 	cargar_int_a_paquete(paquete, (int)motivo);
+	cargar_uint32_a_paquete(paquete, pagina);
 	enviar_paquete(paquete, fd_planificador);
 	eliminar_paquete(paquete);
 }
 
 void recibir_devolucion_contexto(int fd_core, uint32_t *jid, t_contexto_ejecucion *contexto, t_motivo_devolucion *motivo)
+{
+	uint32_t pagina;
+	recibir_devolucion_contexto_con_pagina(fd_core, jid, contexto, motivo, &pagina);
+}
+
+void recibir_devolucion_contexto_con_pagina(int fd_core, uint32_t *jid, t_contexto_ejecucion *contexto, t_motivo_devolucion *motivo, uint32_t *pagina)
 {
 	t_buffer *buffer = recibir_paquete(fd_core);
 
@@ -217,6 +229,7 @@ void recibir_devolucion_contexto(int fd_core, uint32_t *jid, t_contexto_ejecucio
 	free(registros);
 
 	*motivo = (t_motivo_devolucion)recibir_int_de_buffer(buffer);
+	*pagina = recibir_uint32_de_buffer(buffer);
 
 	limpiar_buffer(buffer);
 }
@@ -261,9 +274,17 @@ void enviar_solicitud_syscall(int fd_planificador, uint32_t jid, t_tipo_syscall 
 							   const char *nombre_archivo,
 							   const t_rango_fisico *rangos, int cant_rangos)
 {
+	enviar_solicitud_syscall_ext(fd_planificador, jid, tipo, nombre_archivo, 0, rangos, cant_rangos);
+}
+
+void enviar_solicitud_syscall_ext(int fd_planificador, uint32_t jid, t_tipo_syscall tipo,
+								  const char *nombre_archivo, uint32_t argumento,
+								  const t_rango_fisico *rangos, int cant_rangos)
+{
 	t_paquete *paquete = crear_paquete(SOLICITUD_SYSCALL);
 	cargar_uint32_a_paquete(paquete, jid);
 	cargar_int_a_paquete(paquete, (int)tipo);
+	cargar_uint32_a_paquete(paquete, argumento);
 	// Siempre se manda el string (vacío si no aplica) para no tener framing
 	// condicional entre emisor y receptor.
 	cargar_string_a_paquete(paquete, (char *)(nombre_archivo ? nombre_archivo : ""));
@@ -281,10 +302,19 @@ void recibir_solicitud_syscall(int fd_core, uint32_t *jid, t_tipo_syscall *tipo,
 								char **nombre_archivo,
 								t_rango_fisico **rangos, int *cant_rangos)
 {
+	uint32_t argumento;
+	recibir_solicitud_syscall_ext(fd_core, jid, tipo, nombre_archivo, &argumento, rangos, cant_rangos);
+}
+
+void recibir_solicitud_syscall_ext(int fd_core, uint32_t *jid, t_tipo_syscall *tipo,
+								   char **nombre_archivo, uint32_t *argumento,
+								   t_rango_fisico **rangos, int *cant_rangos)
+{
 	t_buffer *buffer = recibir_paquete(fd_core);
 
 	*jid = recibir_uint32_de_buffer(buffer);
 	*tipo = (t_tipo_syscall)recibir_int_de_buffer(buffer);
+	*argumento = recibir_uint32_de_buffer(buffer);
 	*nombre_archivo = recibir_string_de_buffer(buffer);
 	*cant_rangos = recibir_int_de_buffer(buffer);
 
@@ -296,6 +326,130 @@ void recibir_solicitud_syscall(int fd_core, uint32_t *jid, t_tipo_syscall *tipo,
 	}
 
 	limpiar_buffer(buffer);
+}
+
+static bool recibir_respuesta_memoria(int fd, uint32_t *valor, t_resultado_memoria *resultado)
+{
+	if (recibir_operacion(fd) != RESPUESTA_MEMORIA)
+		return false;
+	t_buffer *buffer = recibir_paquete(fd);
+	int estado = recibir_int_de_buffer(buffer);
+	*valor = recibir_uint32_de_buffer(buffer);
+	*resultado = (t_resultado_memoria)estado;
+	limpiar_buffer(buffer);
+	return true;
+}
+
+static void enviar_respuesta_memoria(int fd, t_resultado_memoria resultado, uint32_t valor)
+{
+	t_paquete *paquete = crear_paquete(RESPUESTA_MEMORIA);
+	cargar_int_a_paquete(paquete, (int)resultado);
+	cargar_uint32_a_paquete(paquete, valor);
+	enviar_paquete(paquete, fd);
+	eliminar_paquete(paquete);
+}
+
+bool placa_crear_job(int fd, uint32_t jid, const char *path)
+{
+	t_paquete *paquete = crear_paquete(CREAR_JOB);
+	cargar_uint32_a_paquete(paquete, jid);
+	cargar_string_a_paquete(paquete, (char *)path);
+	enviar_paquete(paquete, fd);
+	eliminar_paquete(paquete);
+	uint32_t valor;
+	t_resultado_memoria resultado;
+	return recibir_respuesta_memoria(fd, &valor, &resultado) && resultado == RESULTADO_OK;
+}
+
+bool placa_finalizar_job(int fd, uint32_t jid)
+{
+	t_paquete *paquete = crear_paquete(FINALIZAR_JOB);
+	cargar_uint32_a_paquete(paquete, jid);
+	enviar_paquete(paquete, fd);
+	eliminar_paquete(paquete);
+	uint32_t valor;
+	t_resultado_memoria resultado;
+	return recibir_respuesta_memoria(fd, &valor, &resultado) && resultado == RESULTADO_OK;
+}
+
+bool placa_asignar_memoria(int fd, uint32_t jid, uint32_t tamanio, uint32_t *direccion)
+{
+	t_paquete *paquete = crear_paquete(ASIGNAR_MEMORIA);
+	cargar_uint32_a_paquete(paquete, jid);
+	cargar_uint32_a_paquete(paquete, tamanio);
+	enviar_paquete(paquete, fd);
+	eliminar_paquete(paquete);
+	t_resultado_memoria resultado;
+	return recibir_respuesta_memoria(fd, direccion, &resultado) && resultado == RESULTADO_OK;
+}
+
+bool placa_liberar_memoria(int fd, uint32_t jid, uint32_t direccion)
+{
+	t_paquete *paquete = crear_paquete(LIBERAR_MEMORIA);
+	cargar_uint32_a_paquete(paquete, jid);
+	cargar_uint32_a_paquete(paquete, direccion);
+	enviar_paquete(paquete, fd);
+	eliminar_paquete(paquete);
+	uint32_t valor;
+	t_resultado_memoria resultado;
+	return recibir_respuesta_memoria(fd, &valor, &resultado) && resultado == RESULTADO_OK;
+}
+
+bool placa_obtener_marco(int fd, uint32_t jid, uint32_t pagina, uint32_t *marco, t_resultado_memoria *resultado)
+{
+	t_paquete *paquete = crear_paquete(OBTENER_MARCO);
+	cargar_uint32_a_paquete(paquete, jid);
+	cargar_uint32_a_paquete(paquete, pagina);
+	enviar_paquete(paquete, fd);
+	eliminar_paquete(paquete);
+	return recibir_respuesta_memoria(fd, marco, resultado);
+}
+
+bool placa_cargar_pagina(int fd, uint32_t jid, uint32_t pagina)
+{
+	t_paquete *paquete = crear_paquete(CARGAR_PAGINA);
+	cargar_uint32_a_paquete(paquete, jid);
+	cargar_uint32_a_paquete(paquete, pagina);
+	enviar_paquete(paquete, fd);
+	eliminar_paquete(paquete);
+	uint32_t valor;
+	t_resultado_memoria resultado;
+	return recibir_respuesta_memoria(fd, &valor, &resultado) && resultado == RESULTADO_OK;
+}
+
+bool placa_obtener_instruccion(int fd, uint32_t jid, uint32_t pc, char **instruccion)
+{
+	t_paquete *paquete = crear_paquete(SOLICITUD_INSTRUCCION);
+	cargar_uint32_a_paquete(paquete, jid);
+	cargar_uint32_a_paquete(paquete, pc);
+	enviar_paquete(paquete, fd);
+	eliminar_paquete(paquete);
+	if (recibir_operacion(fd) != INSTRUCCION)
+		return false;
+	t_buffer *buffer = recibir_paquete(fd);
+	int estado = recibir_int_de_buffer(buffer);
+	*instruccion = recibir_string_de_buffer(buffer);
+	limpiar_buffer(buffer);
+	return estado == RESULTADO_OK;
+}
+
+bool placa_leer_datos(int fd, uint32_t jid, uint32_t direccion_fisica, uint32_t tamanio, void **contenido, int *size)
+{
+	enviar_lectura_datos(fd, jid, direccion_fisica, tamanio);
+	return recibir_datos_leidos(fd, contenido, size);
+}
+
+bool placa_escribir_datos(int fd, uint32_t jid, uint32_t direccion_fisica, uint32_t tamanio, const void *contenido)
+{
+	enviar_escritura_datos(fd, jid, direccion_fisica, tamanio, contenido);
+	return recibir_confirmacion_escritura(fd);
+}
+
+bool placa_obtener_tam_pagina(int fd, uint32_t *tamanio)
+{
+	enviar_op_code(fd, OBTENER_TAM_PAGINA);
+	t_resultado_memoria resultado;
+	return recibir_respuesta_memoria(fd, tamanio, &resultado) && resultado == RESULTADO_OK;
 }
 
 void enviar_lectura_datos(int fd_placa, uint32_t jid, uint32_t direccion_fisica, uint32_t tamanio)
@@ -374,6 +528,11 @@ void enviar_deslockeo_paginas(int fd_placa, uint32_t jid)
 	cargar_uint32_a_paquete(paquete, jid);
 	enviar_paquete(paquete, fd_placa);
 	eliminar_paquete(paquete);
+	if (recibir_operacion(fd_placa) == RESPUESTA_MEMORIA)
+	{
+		t_buffer *buffer = recibir_paquete(fd_placa);
+		limpiar_buffer(buffer);
+	}
 }
 
 void liberar_conexion(int socket_cliente)

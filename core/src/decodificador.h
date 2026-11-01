@@ -64,5 +64,6 @@ struct t_instruccion {
 
 t_instruccion decodificar_instruccion(char *linea);
 bool es_syscall(const t_instruccion *inst);
+void destruir_instruccion(t_instruccion *inst);
 
 #endif  // CORE_DECODIFICADOR_H

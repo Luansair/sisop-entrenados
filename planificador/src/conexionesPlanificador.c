@@ -110,10 +110,11 @@ void enviar_job_a_core(int fd_core, t_pcb *pcb)
 void manejar_devolucion_contexto(int fd_core)
 {
 	uint32_t jid;
+	uint32_t pagina;
 	t_contexto_ejecucion contexto;
 	t_motivo_devolucion motivo;
 
-	recibir_devolucion_contexto(fd_core, &jid, &contexto, &motivo);
+	recibir_devolucion_contexto_con_pagina(fd_core, &jid, &contexto, &motivo, &pagina);
 
 	t_pcb *pcb = buscar_pcb(jid);
 	if (pcb == NULL)
@@ -144,15 +145,29 @@ void manejar_devolucion_contexto(int fd_core)
 
 	case MOTIVO_SYSCALL_BLOQUEANTE:
 	case MOTIVO_PAGE_FAULT:
-		// La solicitud de Servicio en sí llega por separado como
-		// SOLICITUD_SYSCALL (ver manejar_solicitud_syscall), que es quien
-		// va a reencolar este PCB en READY al terminar. Page Fault todavía
-		// no dispara la carga de página real: eso es tarea de la Placa/MMU.
+		// La syscall bloqueante llega por separado como SOLICITUD_SYSCALL.
 		pcb->estado = BLOCKED;
 		agregar_a_lista(cola_blocked, pcb);
 
 		log_info(logger_planificador,
 				 "## (%u) Pasa del estado EXEC al estado BLOCKED", jid);
+		if (motivo == MOTIVO_PAGE_FAULT)
+		{
+			pthread_mutex_lock(&mutex_socket_placa);
+			bool cargada = placa_cargar_pagina(socket_placa, jid, pagina);
+			pthread_mutex_unlock(&mutex_socket_placa);
+			if (!cargada)
+			{
+				log_error(logger_planificador, "## (%u) No se pudo cargar la página %u", jid, pagina);
+				sacar_elemento_de_lista(cola_blocked, pcb);
+				finalizar_job(pcb);
+				break;
+			}
+			sacar_elemento_de_lista(cola_blocked, pcb);
+			pcb->estado = READY;
+			agregar_a_lista(cola_ready, pcb);
+			log_info(logger_planificador, "## (%u) Pasa del estado BLOCKED al estado READY", jid);
+		}
 		// El Job sigue "en el sistema" mientras está bloqueado: no se
 		// libera cupo de multiprogramación acá, eso es sólo para EXIT.
 		break;

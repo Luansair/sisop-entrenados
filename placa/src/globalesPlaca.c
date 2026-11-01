@@ -39,6 +39,7 @@ void liberar_recursos(int signal)
 	log_info(logger_placa, "## Apagando Placa");
 
 	liberar_conexion(socket_escucha_placa);
+	destruir_memoria();
 
 	config_destroy(config_placa);
 	log_destroy(logger_placa);

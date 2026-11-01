@@ -10,6 +10,7 @@ char *ip_planificador;
 char *puerto_planificador;
 char *ip_placa;
 char *puerto_placa;
+uint32_t tam_pagina_core;
 
 int socket_planificador = -1;
 int socket_placa = -1;

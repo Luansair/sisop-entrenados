@@ -138,9 +138,20 @@ t_instruccion decodificar_instruccion(char *linea) {
         instruccion.parametros[i] = decodificar_parametro(tokens[i+1], i, instruccion);
     }
 
+    for (int i = 0; tokens[i] != NULL; i++)
+        free(tokens[i]);
+    free(tokens);
+    free(nombre_inst);
     return instruccion;
 }
 
 bool es_syscall(const t_instruccion *inst) {
     return inst->tipo == TYPE_SYSCALL;
+}
+
+void destruir_instruccion(t_instruccion *inst) {
+    if (inst == NULL) return;
+    for (int i = 0; i < MAX_PARAMETROS; i++)
+        if (inst->parametros[i].tipo == PARAM_STR)
+            free(inst->parametros[i].value.str);
 }

@@ -1,5 +1,4 @@
 #include "planificador.h"
-#include <errno.h>
 
 /**
  * Intenta admitir Jobs desde NEW a READY mientras haya grado
@@ -34,11 +33,13 @@ void liberar_cupo_multiprogramacion(void)
     planificar_largo_plazo();
 }
 
-void crear_job_inicial(const char *path_job_inicial)
+bool crear_job_inicial(const char *path_job_inicial)
 {
     static uint32_t proximo_jid = 0;
 
     t_pcb *pcb = calloc(1, sizeof(t_pcb));
+    if (pcb == NULL)
+    	return false;
     pcb->jid = proximo_jid++;
     pcb->estado = NEW;
     // Se resuelve a ruta absoluta porque este path viaja al Core (ver
@@ -47,13 +48,30 @@ void crear_job_inicial(const char *path_job_inicial)
     char *path_absoluto = realpath(path_job_inicial, NULL);
     if (path_absoluto == NULL)
     {
-        log_error(logger_planificador,
-                  "## No se pudo resolver el path del pseudocódigo <%s>: %s",
-                  path_job_inicial, strerror(errno));
-        free(pcb);
-        return;
+        // INIT_JOB may name a script below the instruction path configured in
+        // the Placa, so preserve the relative name when it is not local here.
+        pcb->path_pseudocodigo = strdup(path_job_inicial);
     }
-    pcb->path_pseudocodigo = path_absoluto;
+    else
+    {
+        pcb->path_pseudocodigo = path_absoluto;
+    }
+    if (pcb->path_pseudocodigo == NULL)
+    {
+        free(pcb);
+        return false;
+    }
+
+    pthread_mutex_lock(&mutex_socket_placa);
+    bool creado_en_placa = placa_crear_job(socket_placa, pcb->jid, pcb->path_pseudocodigo);
+    pthread_mutex_unlock(&mutex_socket_placa);
+    if (!creado_en_placa)
+    {
+        log_error(logger_planificador, "## No se pudo registrar el Job %u en la Placa", pcb->jid);
+        free(pcb->path_pseudocodigo);
+        free(pcb);
+        return false;
+    }
 
     // Contexto en cero: todos los registros arrancan en 0 (calloc ya lo hace).
 
@@ -67,6 +85,7 @@ void crear_job_inicial(const char *path_job_inicial)
              "## (%u) Se crea el Job - Estado: NEW", pcb->jid);
 
     planificar_largo_plazo();
+    return true;
 }
 
 void destruir_pcb(void *elemento)
@@ -87,6 +106,12 @@ t_pcb *buscar_pcb(uint32_t jid)
 
 void finalizar_job(t_pcb *pcb)
 {
+    pthread_mutex_lock(&mutex_socket_placa);
+    bool liberado = placa_finalizar_job(socket_placa, pcb->jid);
+    pthread_mutex_unlock(&mutex_socket_placa);
+    if (!liberado)
+    	log_error(logger_planificador, "## No se pudo liberar el Job %u en la Placa", pcb->jid);
+
     pcb->estado = EXIT;
     pcb->tiempo_fin = time(NULL);
 

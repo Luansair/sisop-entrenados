@@ -41,7 +41,18 @@ typedef enum
 	LEER_DATOS,
 	DATOS_LEIDOS,
 	ESCRIBIR_DATOS,
-	DESLOCKEO_PAGINAS
+	DESLOCKEO_PAGINAS,
+	SOLICITUD_INSTRUCCION,
+	INSTRUCCION,
+	CREAR_JOB,
+	FINALIZAR_JOB,
+	ASIGNAR_MEMORIA,
+	LIBERAR_MEMORIA,
+	OBTENER_MARCO,
+	CARGAR_PAGINA,
+	RESPUESTA_MEMORIA,
+	RESPUESTA_SYSCALL,
+	OBTENER_TAM_PAGINA
 
 } op_code;
 
@@ -87,10 +98,20 @@ typedef struct
  */
 typedef enum
 {
+	SYSCALL_INIT_JOB,
+	SYSCALL_ALLOC,
+	SYSCALL_FREE,
 	SYSCALL_LOAD_BATCH,
 	SYSCALL_LABEL,
 	SYSCALL_REPORT
 } t_tipo_syscall;
+
+typedef enum
+{
+	RESULTADO_OK,
+	RESULTADO_PAGE_FAULT,
+	RESULTADO_ERROR
+} t_resultado_memoria;
 
 /*
  * Una syscall que opera sobre memoria puede abarcar más de una página: el

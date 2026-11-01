@@ -24,6 +24,7 @@ extern char *ip_planificador;
 extern char *puerto_planificador;
 extern char *ip_placa;
 extern char *puerto_placa;
+extern uint32_t tam_pagina_core;
 
 // ------------------------------ CONEXIONES ------------------------------
 
