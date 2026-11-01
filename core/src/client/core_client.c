@@ -518,3 +518,19 @@ int core_client_request_instruction(
 int core_client_req_unlock_pages(t_core_client *client, int jid) {
     return 0;
 }
+
+int core_client_req_read_ui32( 
+    t_core_client *client,
+    int jid,
+    uint32_t phys_addr,
+    uint32_t *value_out) {
+    return 0; 
+}
+
+int core_client_req_write_ui32(
+    t_core_client *client,
+    int jid,
+    uint32_t phys_addr,
+    uint32_t value) {
+    return 0;
+}

@@ -6,12 +6,15 @@
 #include "memory/physical_addresses.h"
 #include "memory/training_register_address_index.h"
 #include "memory/page_lock_ownership.h"
+#include "memory/phys_mem_workload.h"
+#include "memory/logic_mem_workload.h"
 
 #include "instruction/parser.h"
 #include "instruction/instruccion.h"
 
 #include "execution/basic_executor.h"
 #include "execution/syscall_executor.h"
+#include "execution/training_executor.h"
 #include "execution/execution_result.h"
 #include "execution/execution_context.h"
 
@@ -35,7 +38,7 @@ struct t_core {
 	int 	 	   id;		   	  // ID of the Core
 	int 	 	   current_jid;   // ID of the Job being executed
 	uint32_t 	   page_size;     // Received from placa after the handshake. Needed by the mmu.
-	t_phys_addrs   phys_addrs;    // Set when decoding training instructions during translation.
+	t_phys_mem_workload pmwl;	  // For training operations.
 	t_page_lock_owner pl_own;     // Who is responsible of unlocking the pages.
 	bool 	 run;
 	
@@ -55,7 +58,7 @@ void core_cleanup(t_core *core) {
 		core->current_instruction_str = NULL;
 	}
 	run_array_clear(core->page_runs);
-	memset(&core->phys_addrs, 0, sizeof(core->phys_addrs));
+	memset(&core->pmwl, 0, sizeof(core->pmwl));
 	core->pl_own = PAGE_LOCK_NONE;
 }
 
@@ -148,26 +151,24 @@ static t_exec_result translate_range(t_core *core, uint32_t blogical_addr, uint3
 
 static t_exec_result translate_training_addrs(
 	t_core *core, 
-	t_logic_addrs *addrs) {
+	t_logic_mem_workload *lmw) {
+	
+	t_phys_mem_workload pmwl = {0};
 
-	t_phys_addrs translated;
-	int ai;  // Address index.
-	for (ai = 0; ai < MAX_TRAIN_REGS; ai ++) {
+	int ai;  // Address index
+	for (ai = 0; ai < MAX_TRAIN_REGS; ai++) {
 		t_page_result r = mmu_translate(
-		core->mmu,
-		core->current_jid,
-		addrs->lav[ai],
-		&translated.pav[ai]);
-
-		if (r == PAGE_OK) {
-			core->pl_own = PAGE_LOCK_CORE_OWNS;
-		} else if (r == PAGE_FAULT) {
-			return (t_exec_result) {
-				.status = EXEC_YIELD, 
-				.reason = REASON_PAGE_FAULT
-			};
-		} else return error_result;
+			core->mmu, 
+			core->current_jid, 
+			lmw->addrs.lav[ai], 
+			&pmwl.addrs.pav[ai]);
+		
+		if (r == PAGE_FAULT) return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_PAGE_FAULT};
+		if (r == PAGE_ERROR) return error_result;
+		pmwl.op[ai] = lmw->op[ai];
 	}
+	
+	core->pmwl = pmwl;
 	return continue_result;
 }
 
@@ -180,18 +181,18 @@ static t_exec_result core_decode(t_core *core) {
 	core->current_instruction = parse_instruction(core->current_instruction_str);
 	if (!core->current_instruction) return error_result;
 
-	t_mem_operands ops;
+	t_mem_operands ops = {0};
 	if (mem_operands_resolve(
 		core->current_instruction,
 		core->registros,
 		&ops) != 0) 
 		return error_result;
 
-	switch (ops.kind) {
-	case MEM_OP_NONE: 
+	switch (ops.layout) {
+	case MEM_ADDR_LAYOUT_NONE: 
 		return continue_result;
 
-	case MEM_OP_SINGLE: {
+	case MEM_ADDR_LAYOUT_SINGLE: {
 		uint32_t phys_addr;
 		t_page_result r = mmu_translate(
 			core->mmu, 
@@ -208,17 +209,51 @@ static t_exec_result core_decode(t_core *core) {
 		return continue_result;
 	}
 
-	case MEM_OP_RANGE: {
+	case MEM_ADDR_LAYOUT_RANGE: {
 		return translate_range(core, ops.base_logic_addr, ops.size);
 	}
 	
-	case MEM_OP_TRAIN: {
-		return translate_training_addrs(core, &ops.addrs);
+	case MEM_ADDR_LAYOUT_SPARSE: {
+		return translate_training_addrs(core, &ops.lmw);
 	}
 	default:
 		//log algo;
 		return error_result;
 	}
+}
+
+int load_training_regs(t_core *core) {
+	for (int ai = 0; ai < MAX_TRAIN_REGS; ai++) {
+		mem_op op = core->pmwl.op[ai];
+		if (op != MEM_OP_READ || op != MEM_OP_RW) continue;
+
+		uint32_t e_value;
+		if (core_client_req_read_ui32(
+		core->client, 
+		core->current_jid,
+		core->pmwl.addrs.pav[ai],
+		&e_value) != 0) return -1;
+
+		if (setear_valor_registro(core->registros, REG_E1 + ai, e_value) != 0) return -1;
+	}
+	return 0;
+}
+
+int save_training_regs(t_core *core) {
+	for (int ai = 0; ai < MAX_TRAIN_REGS; ai++) {
+		mem_op op = core->pmwl.op[ai];
+		if (op != MEM_OP_WRITE || op != MEM_OP_RW) continue;
+
+		uint32_t e_value;
+		if (obtener_valor_registro(core->registros, REG_E1 + ai, &e_value) != 0) return -1;
+
+		if (core_client_req_write_ui32(
+		core->client, 
+		core->current_jid,
+		core->pmwl.addrs.pav[ai],
+		e_value) != 0) return -1;
+	}
+	return 0;
 }
 
 // Change name and responsability to core_dispatcher. 
@@ -237,8 +272,11 @@ t_exec_result core_execute(t_core *core) {
 		});
 		
 	} else if (es_training(core->current_instruction)) {
-		log_error(core->logger, "Not implemented.");
-		return error_result;
+		if (load_training_regs(core) != 0) return error_result;
+		t_exec_result r = execute_training(core->current_instruction, core->registros);
+		if (r.status == EXEC_ERROR) return r;
+		if (save_training_regs(core) != 0) return error_result;
+		return r;
 
 	} else if (execute_basic_inst(core->current_instruction, core->registros) == -1) {
 		log_error(core->logger, "Execution error occurred for instruction: %s", core->current_instruction_str);
@@ -330,7 +368,7 @@ t_core *core_create(
 		return NULL;
 	}
 
-	memset(&core->phys_addrs, 0, sizeof(core->phys_addrs));
+	memset(&core->pmwl, 0, sizeof(core->pmwl));
 	core->logger = logger;
 	core->client = client;
 	core->id = core_id;

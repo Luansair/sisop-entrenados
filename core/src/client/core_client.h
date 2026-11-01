@@ -103,4 +103,18 @@ int core_client_request_instruction(
 
 int core_client_req_unlock_pages(t_core_client *client, int jid);
 
+int core_client_req_read_ui32( 
+    t_core_client *client,
+    int jid,
+    uint32_t phys_addr,
+    uint32_t *value_out
+);
+
+int core_client_req_write_ui32(
+    t_core_client *client,
+    int jid,
+    uint32_t phys_addr,
+    uint32_t value
+);
+
 #endif // ENTRENADOS_CORE_CLIENT_H
