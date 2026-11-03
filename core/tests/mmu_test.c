@@ -7,6 +7,7 @@
 #include <client/core_client.h>
 #include <registros.h>
 #include <memory/mmu.h>
+#include <commons/log.h>
 
 #include <sys/socket.h>
 #include <pthread.h>
@@ -88,7 +89,8 @@ context(mmu_test) {
                 return;
             }
 
-            t_mmu *mmu = mmu_create(client, page_size);
+            // t_log *logger = log_create("mmu_test.log", "MMU_Test", true, LOG_LEVEL_DEBUG);
+            t_mmu *mmu = mmu_create(client, page_size, NULL);
 
             respond_ctx ctx = { 
                 .jid = 0,
@@ -116,6 +118,7 @@ context(mmu_test) {
             core_client_destroy(client);
             connection_destroy(sched_pair.b);
             connection_destroy(placa_pair.b);
+            //log_destroy(logger);
         } end
     } end
 }

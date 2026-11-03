@@ -31,7 +31,7 @@ int solve_load_batch(t_instruccion *inst, t_registros *regs, t_mem_operands *ope
     if (obtener_valor_registro(regs, size_reg, &load_size) == -1) return -1;
 
     operands_out->layout = MEM_ADDR_LAYOUT_RANGE;
-    operands_out->base_logic_addr = load_addr;
+    operands_out->logic_addr = load_addr;
     operands_out->size = load_size;
 
     return 0;
@@ -50,7 +50,7 @@ int solve_label(t_instruccion *inst, t_registros *regs, t_mem_operands *operands
     if (obtener_valor_registro(regs, size_reg, &label_size) == -1) return -1;
 
     operands_out->layout = MEM_ADDR_LAYOUT_RANGE;
-    operands_out->base_logic_addr = label_addr;
+    operands_out->logic_addr = label_addr;
     operands_out->size = label_size;
 
     return 0;
@@ -69,7 +69,7 @@ int solve_report(t_instruccion *inst, t_registros *regs, t_mem_operands *operand
     if (obtener_valor_registro(regs, size_reg, &report_size) == -1) return -1;
 
     operands_out->layout = MEM_ADDR_LAYOUT_RANGE;
-    operands_out->base_logic_addr = report_addr;
+    operands_out->logic_addr = report_addr;
     operands_out->size = report_size;
 
     return 0;
@@ -117,8 +117,6 @@ int solve_backward(
     t_registros *regs, 
     t_mem_operands *operands_out) {
 
-    t_logic_addrs addrs;
-    
     if (solve_train(inst, regs, &operands_out->lmw.addrs) != 0) return -1;
     operands_out->layout = MEM_ADDR_LAYOUT_SPARSE;
 

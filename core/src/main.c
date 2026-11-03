@@ -85,6 +85,7 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
     resources.sched_connection = sched_connection;
+    log_info(logger, "## Conectado a Planificador exitosamente");
     
     uint32_t page_size;
     t_connection *placa_connection = core_connect_to_placa(placa_ip, placa_port, &page_size);
@@ -94,6 +95,7 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
     resources.placa_connection = placa_connection;
+    log_info(logger, "## Conectado a Placa exitosamente");
 
     uint8_t core_id = (uint8_t)atoi(identificador_core);
     // Pass ownership of the connections to the core client.

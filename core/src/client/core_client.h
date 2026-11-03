@@ -7,7 +7,7 @@
 #include <memory/page_result.h>
 #include <instruction/instruccion.h>
 #include <net/socket/connection.h>
-#include <utils/page_run_array.h>
+#include <memory/page_run_array.h>
 
 #include <stdint.h>
 

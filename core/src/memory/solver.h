@@ -17,15 +17,15 @@ typedef enum mem_addr_layout {
 
 /**
  * Result of resolving the memory operands from the instruction's parameters.
- * Syscalls use the base_logic_addr and size which often they are translated
+ * Syscalls use the logic_addr and size which often they are translated
  * into one or more page_runs.
  * Training operations use only the logical memory workload.
  */
 typedef struct t_mem_operands {
     mem_addr_layout layout;
-    uint32_t base_logic_addr;   ///< For syscalls that requires address translation.
+    uint32_t logic_addr;        ///< For syscalls that requires address translation.
     uint32_t size;              ///< For syscalls that operates in a memory range.
-    t_logic_mem_workload lmw;   ///< Logical Memory Workload. Specifies sparse addresses and the memory operation.
+    t_logic_mem_workload lmw;   ///< Logical Memory Workload. Specifies sparse addresses and the memory operation. Used for training instructions.
 } t_mem_operands;
 
 /**
