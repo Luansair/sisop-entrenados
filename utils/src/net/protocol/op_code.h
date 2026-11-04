@@ -24,6 +24,7 @@ typedef enum op_code {
     OP_REQ_ALLOC        = 0x22,
     OP_REQ_FREE         = 0x23,
     OP_REQ_LOAD_BATCH   = 0x24,
+    OP_REQ_LABEL        = 0x25,
 
     // ==== Core -> Placa ====
     OP_REQ_PAGE_SIZE = 0x30,  ///< Request to get the page size from Placa.

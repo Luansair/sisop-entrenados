@@ -79,6 +79,12 @@ int core_client_request_load_batch(
     t_page_run_array *runs
 );
 
+int core_client_request_label(
+    t_core_client *client,
+    uint32_t size,
+    t_page_run_array *runs
+);
+
 /// Checks if the scheduler has sent an interrupt signal to the core.
 /// Any package sent by the scheduler at this point (asyncronous) has to be an interruption signal.
 /// @return 0 on success meaning it didn't receive anything or it received an interrupt. -1 on error 

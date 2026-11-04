@@ -413,6 +413,26 @@ int core_client_request_load_batch(
     return 0;
 }
 
+int core_client_request_label(
+    t_core_client *client,
+    uint32_t size,
+    t_page_run_array *runs) {
+    if (!client) return -1;
+
+    t_buffer *buffer = buffer_create(0);
+    if (!buffer) return -1;
+
+    if (buffer_add_ui32(buffer, size) != 0) { buffer_destroy(buffer); return -1; }
+    if (buffer_add_runs(buffer, runs) != 0) { buffer_destroy(buffer); return -1; }
+
+    t_package *pkg = package_create(OP_REQ_LABEL, buffer);
+    if (!pkg) { buffer_destroy(buffer); return -1; }
+
+    if (protocol_send_package(client->conn_sched, pkg) != 0) { package_destroy(pkg); return -1; }
+    package_destroy(pkg);
+    return 0;
+}
+
 int core_client_check_interrupt(t_core_client *client, bool *has_interrupt) {
     if (!client || !has_interrupt) return -1;
     if (connection_is_closed(client->conn_sched)) return -1;
@@ -557,7 +577,7 @@ int core_client_req_read_ui32(
         buffer_destroy(req_buff); return -1;
     }
     t_package *req = package_create(OP_REQ_READ, req_buff);
-    if (!req) { buffer_destroy(req_buff), return -1; }
+    if (!req) { buffer_destroy(req_buff); return -1; }
 
     if (protocol_send_package(client->conn_placa, req) != 0) {
         package_destroy(req); return -1;
@@ -610,7 +630,7 @@ int core_client_req_write_ui32(
         buffer_destroy(req_buff); return -1;
     }
     t_package *req = package_create(OP_REQ_WRITE, req_buff);
-    if (!req) { buffer_destroy(req_buff), return -1; }
+    if (!req) { buffer_destroy(req_buff); return -1; }
 
     if (protocol_send_package(client->conn_placa, req) != 0) {
         package_destroy(req); return -1;
