@@ -516,6 +516,21 @@ int core_client_request_instruction(
 }
 
 int core_client_req_unlock_pages(t_core_client *client, int jid) {
+    if (!client) return -1;
+
+    t_buffer *buffer = buffer_create(0);
+    if (!buffer) return -1;
+
+    if (buffer_add_ui32(buffer, (uint32_t)jid) != 0) {
+        buffer_destroy(buffer); return -1;
+    }
+    t_package *pkg = package_create(OP_REQ_UNLOCK_PAGES, buffer);
+    if (!pkg) { buffer_destroy(buffer); return -1; }
+
+    if (protocol_send_package(client->conn_placa, pkg) != 0) {
+        package_destroy(pkg); return -1;
+    }
+    package_destroy(pkg);
     return 0;
 }
 
@@ -524,6 +539,48 @@ int core_client_req_read_ui32(
     int jid,
     uint32_t phys_addr,
     uint32_t *value_out) {
+    if (!client) return -1;
+    if (!value_out) return -1;
+
+    t_buffer *req_buff = buffer_create(0);
+    if (!req_buff) return -1;
+    // The JID
+    if (buffer_add_ui32(req_buff, (uint32_t)jid) != 0) {
+        buffer_destroy(req_buff); return -1;
+    }
+    // Address to start reading the ui32 number
+    if (buffer_add_ui32(req_buff, phys_addr) != 0) {
+        buffer_destroy(req_buff); return -1;
+    }
+    // Size of bytes to read, since its one ui32 number its size is 4 bytes.
+    if (buffer_add_ui32(req_buff, sizeof(uint32_t)) != 0) {
+        buffer_destroy(req_buff); return -1;
+    }
+    t_package *req = package_create(OP_REQ_READ, req_buff);
+    if (!req) { buffer_destroy(req_buff), return -1; }
+
+    if (protocol_send_package(client->conn_placa, req) != 0) {
+        package_destroy(req); return -1;
+    }
+    package_destroy(req);
+
+    // Receive the value read.
+    t_package *res = NULL;
+    if (protocol_recv_package(client->conn_placa, &res) != 0) {
+        return -1;
+    }
+    if (package_get_op_code(res) != OP_RES_READ) {
+        package_destroy(res); return -1;
+    }
+    t_buffer *res_buff = package_get_buffer(res);
+    if (!res_buff) { package_destroy(res); return -1; }
+    
+    uint32_t val_read;
+    if (buffer_read_ui32(res_buff, &val_read) != 0) {
+        package_destroy(res); return -1;
+    }
+
+    *value_out = val_read;
     return 0; 
 }
 
@@ -532,5 +589,32 @@ int core_client_req_write_ui32(
     int jid,
     uint32_t phys_addr,
     uint32_t value) {
+    if (!client) return -1;
+
+    t_buffer *req_buff = buffer_create(0);
+    if (!req_buff) return -1;
+    // The JID
+    if (buffer_add_ui32(req_buff, (uint32_t)jid) != 0) {
+        buffer_destroy(req_buff); return -1;
+    }
+    // Address to start writing the ui32 number.
+    if (buffer_add_ui32(req_buff, phys_addr) != 0) {
+        buffer_destroy(req_buff); return -1;
+    }
+    // Size of bytes to write, since its one ui32 number its size is 4 bytes.
+    if (buffer_add_ui32(req_buff, sizeof(uint32_t)) != 0) {
+        buffer_destroy(req_buff); return -1;
+    }
+    // Content to write (the ui32 number itself)
+    if (buffer_add_ui32(req_buff, value) != 0) {
+        buffer_destroy(req_buff); return -1;
+    }
+    t_package *req = package_create(OP_REQ_WRITE, req_buff);
+    if (!req) { buffer_destroy(req_buff), return -1; }
+
+    if (protocol_send_package(client->conn_placa, req) != 0) {
+        package_destroy(req); return -1;
+    }
+    package_destroy(req);
     return 0;
 }

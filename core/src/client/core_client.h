@@ -101,8 +101,21 @@ int core_client_request_instruction(
     char **inst_out
 );
 
+/// @brief Request the Placa to unlock the pages of the Job
+/// @param client The Core Client connected to the Placa
+/// @param jid The Job to unlock the pages for
+/// @return 0 on succes, -1 on failure
+/// @note This function doesn't expect nor wait for a response from the Placa.
 int core_client_req_unlock_pages(t_core_client *client, int jid);
 
+/// @brief Request the placa to read exactly 4 bytes. In the network this is
+/// equivalent of reading an ui32 number since every number is treated as an unsigned type.
+/// @param client The Core Client connected to the Placa
+/// @param jid From which Job is the memory to read to.
+/// @param phys_addr The phyisical address of the job's memory to start reading
+/// @param value_out The value read from the job's memory (4 bytes)
+/// @return 0 on success, -1 on error.
+/// @note This function waits a response from the Placa (the value read).
 int core_client_req_read_ui32( 
     t_core_client *client,
     int jid,
@@ -110,6 +123,14 @@ int core_client_req_read_ui32(
     uint32_t *value_out
 );
 
+/// @brief Request the placa to write exactly 4 bytes. In the network this is
+/// equivalent of writing an ui32 number since every number is treated as an unsigned type.
+/// @param client The Core Client connected to the Placa
+/// @param jid From which Job is the memory to write to.
+/// @param phys_addr The phyisical address of the job's memory to start writing
+/// @param value The value to write to the job's memory (4 bytes)
+/// @return 0 on success, -1 on error.
+/// @note This function doesn't expect nor wait for a response from the Placa.
 int core_client_req_write_ui32(
     t_core_client *client,
     int jid,

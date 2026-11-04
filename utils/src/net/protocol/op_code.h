@@ -29,11 +29,15 @@ typedef enum op_code {
     OP_REQ_PAGE_SIZE = 0x30,  ///< Request to get the page size from Placa.
     OP_REQ_INST      = 0x31,
     OP_REQ_FRAME     = 0x32,
+    OP_REQ_READ      = 0x33,  ///< Request to read n bytes form an address.
+    OP_REQ_WRITE     = 0x34,  ///< Request to write n bytes from an address.
+    OP_REQ_UNLOCK_PAGES = 0x35,
 
     // ==== Placa -> Core ====
     OP_RES_PAGE_SIZE = 0x40,  ///< Response with page size from Placa.
     OP_RES_INST      = 0x41,
     OP_RES_FRAME     = 0x42,
+    OP_RES_READ      = 0x43,  ///< Response with the n bytes read from an address
 
     op_code_types  ///< Operation code limit used to check that the code is valid.
 } op_code;
