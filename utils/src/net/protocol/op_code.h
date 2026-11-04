@@ -19,12 +19,17 @@ typedef enum op_code {
 
     // ==== Core -> Scheduler ====
 
-    OP_REQ_JOB          = 0x20,
-    OP_NOTIFY_INTERRUPT = 0x21,  ///< Interruption notification from Core to Scheduler. Can be for various reasons.
-    OP_REQ_ALLOC        = 0x22,
-    OP_REQ_FREE         = 0x23,
-    OP_REQ_LOAD_BATCH   = 0x24,
-    OP_REQ_LABEL        = 0x25,
+    OP_REQ_JOB               = 0x20,
+    OP_NOTIFY_INTERRUPT      = 0x21,  ///< Interruption notification from Core to Scheduler. Can be for various reasons.
+    OP_REQ_ALLOC             = 0x22,
+    OP_REQ_FREE              = 0x23,
+    OP_REQ_LOAD_BATCH        = 0x24,
+    OP_REQ_LABEL             = 0x25,
+    OP_REQ_REPORT            = 0x26,
+    OP_REQ_SAVE_CHECKPOINT   = 0x27,
+    OP_REQ_LOAD_CHECKPOINT   = 0x28,
+    OP_REQ_DELETE_CHECKPOINT = 0x29,
+    OP_REQ_INIT_JOB          = 0x2A,
 
     // ==== Core -> Placa ====
     OP_REQ_PAGE_SIZE = 0x30,  ///< Request to get the page size from Placa.

@@ -124,17 +124,119 @@ t_exec_result syscall_label(const t_instruccion *inst, t_exec_ctx *ctx) {
     };
 }
 
+t_exec_result syscall_report(const t_instruccion *inst, t_exec_ctx *ctx) {
+    if (!inst || !ctx) return error_result;
+
+    reg_name size_reg;
+    if (obt_reg_param_inst(inst, PARAM_2, &size_reg) != 0) return error_result;
+
+    uint32_t report_size;
+    if (obtener_valor_registro(ctx->registros, size_reg, &report_size) != 0)
+        return error_result;
+    
+    if (core_client_request_report(ctx->client, report_size, ctx->page_runs) != 0)
+        return error_result;
+    
+    incrementar_pc(ctx->registros);
+    return (t_exec_result){
+        .status = EXEC_YIELD, 
+        .reason = REASON_BLOCKING_SYSCALL
+    };
+}
+
+t_exec_result syscall_save_checkpoint(const t_instruccion *inst, t_exec_ctx *ctx) {
+    if (!inst || !ctx) return error_result;
+
+    char *checkpoint_name;
+    if (obt_str_param_inst(inst, PARAM_1, &checkpoint_name) != 0) return error_result;
+
+    reg_name size_reg;
+    if (obt_reg_param_inst(inst, PARAM_3, &size_reg) != 0) return error_result;
+
+    uint32_t checkpoint_size;
+    if (obtener_valor_registro(ctx->registros, size_reg, &checkpoint_size) != 0) return error_result;
+
+    if (core_client_request_save_checkpoint(ctx->client, checkpoint_name, checkpoint_size, ctx->page_runs) != 0) {
+        return error_result;
+    }
+
+    incrementar_pc(ctx->registros);
+    return (t_exec_result){
+        .status = EXEC_YIELD, 
+        .reason = REASON_BLOCKING_SYSCALL
+    };
+}
+
+
+t_exec_result syscall_load_checkpoint(const t_instruccion *inst, t_exec_ctx *ctx) {
+    if (!inst || !ctx) return error_result;
+
+    char *checkpoint_name;
+    if (obt_str_param_inst(inst, PARAM_1, &checkpoint_name) != 0) return error_result;
+
+    reg_name size_reg;
+    if (obt_reg_param_inst(inst, PARAM_3, &size_reg) != 0) return error_result;
+
+    uint32_t checkpoint_size;
+    if (obtener_valor_registro(ctx->registros, size_reg, &checkpoint_size) != 0) return error_result;
+
+    if (core_client_request_load_checkpoint(ctx->client, checkpoint_name, checkpoint_size, ctx->page_runs) != 0) {
+        return error_result;
+    }
+
+    incrementar_pc(ctx->registros);
+    return (t_exec_result){
+        .status = EXEC_YIELD, 
+        .reason = REASON_BLOCKING_SYSCALL
+    };
+}
+
+t_exec_result syscall_delete_checkpoint(const t_instruccion *inst, t_exec_ctx *ctx) {
+    if (!inst || !ctx) return error_result;
+
+    char *checkpoint_name;
+    if (obt_str_param_inst(inst, PARAM_1, &checkpoint_name) != 0) return error_result;
+
+    if (core_client_request_delete_checkpoint(ctx->client, checkpoint_name) != 0) {
+        return error_result;
+    }
+
+    incrementar_pc(ctx->registros);
+    return (t_exec_result){
+        .status = EXEC_YIELD, 
+        .reason = REASON_BLOCKING_SYSCALL
+    };
+}
+
+// Init job syscall: the scheduler only receives the name.
+t_exec_result syscall_init_job(const t_instruccion *inst, t_exec_ctx *ctx) {
+    if (!inst || !ctx) return error_result;
+
+    char *job_name;
+    if (obt_str_param_inst(inst, PARAM_1, &job_name) != 0) return error_result;
+
+    if (core_client_request_init_job(ctx->client, job_name) != 0) {
+        return error_result;
+    }
+
+    incrementar_pc(ctx->registros);
+    return (t_exec_result){
+        .status = EXEC_YIELD, 
+        .reason = REASON_BLOCKING_SYSCALL
+    };
+}
+
 static t_syscall_handler syscall_handlers[] = {
     [INST_EXIT] = syscall_exit,
     [INST_ALLOC] = syscall_alloc,
     [INST_FREE] = syscall_free,
     [INST_LOAD_BATCH] = syscall_load_batch,
     [INST_LABEL] = syscall_label,
-    // [INST_REPORT] = syscall_report,
-    // [INST_SAVE_CHECKPOINT] = syscall_save_checkpoint,
-    // [INST_LOAD_CHECKPOINT] = syscall_load_checkpoint,
-    // [INST_DELETE_CHECKPOINT] = syscall_delete_checkpoint,
-    // [INST_INIT_JOB] = syscall_init_job
+    [INST_REPORT] = syscall_report,
+    [INST_SAVE_CHECKPOINT] = syscall_save_checkpoint,
+    [INST_LOAD_CHECKPOINT] = syscall_load_checkpoint,
+    [INST_DELETE_CHECKPOINT] = syscall_delete_checkpoint,
+    [INST_INIT_JOB] = syscall_init_job
 };
 
 t_exec_result execute_syscall(const t_instruccion *inst, t_exec_ctx *ctx) {

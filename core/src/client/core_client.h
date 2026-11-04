@@ -85,6 +85,36 @@ int core_client_request_label(
     t_page_run_array *runs
 );
 
+int core_client_request_report(
+    t_core_client *client,
+    uint32_t size,
+    t_page_run_array *runs
+);
+
+int core_client_request_save_checkpoint(
+    t_core_client *client,
+    char *checkpoint_name,
+    uint32_t size,
+    t_page_run_array *runs
+);
+
+int core_client_request_load_checkpoint(
+    t_core_client *client,
+    char *checkpoint_name,
+    uint32_t size,
+    t_page_run_array *runs
+);
+
+int core_client_request_delete_checkpoint(
+    t_core_client *client,
+    char *checkpoint_name
+);
+
+int core_client_request_init_job(
+    t_core_client *client,
+    char *job_name
+);
+
 /// Checks if the scheduler has sent an interrupt signal to the core.
 /// Any package sent by the scheduler at this point (asyncronous) has to be an interruption signal.
 /// @return 0 on success meaning it didn't receive anything or it received an interrupt. -1 on error 
