@@ -1,16 +1,5 @@
 #include "storage.h"
 
-static void *consola_storage(void *arg)
-{
-	(void)arg;
-	char *linea = NULL;
-	size_t capacidad = 0;
-	while (getline(&linea, &capacidad, stdin) != -1)
-		ejecutar_comando_filesystem(linea);
-	free(linea);
-	return NULL;
-}
-
 int main(int argc, char *argv[])
 {
 	signal(SIGINT, liberar_recursos);
@@ -36,9 +25,10 @@ int main(int argc, char *argv[])
 		return EXIT_FAILURE;
 	}
 
-	pthread_t hilo_consola;
-	pthread_create(&hilo_consola, NULL, consola_storage, NULL);
-	pthread_detach(hilo_consola);
+    pthread_t hilo_consola_t;
+    pthread_create(&hilo_consola_t, NULL, hilo_consola, NULL);
+    pthread_detach(hilo_consola_t);
+
 
 	// El bind()/listen() se hacen acá, de forma sincrónica, para garantizar
 	// que el servidor ya está aceptando conexiones antes de seguir.
