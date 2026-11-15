@@ -1,5 +1,3 @@
-// TODO AGREGADO FEDE
-
 #include "storage.h"
 #include <fcntl.h>
 #include <unistd.h>
@@ -7,8 +5,6 @@
 #include <sys/mman.h>
 #include <errno.h>
 #include <commons/string.h>
-
-// =================== Geometría ===================
 
 static uint32_t cant_bloques_fat(void)
 {
@@ -32,65 +28,36 @@ uint32_t entradas_directorio(void)
     return (uint32_t)(bytes_directorio / sizeof(t_entrada_directorio));
 }
 
-// Helpers de mapeo ---------------------------------------------------
-
-static t_superbloque *sb_map(void)
-{
-    return (t_superbloque *)volumen_map;
-}
-
-static uint8_t *bloque_ptr(uint32_t nro)
-{
-    return volumen_map + offset_bloque(nro);
-}
-
-static t_entrada_directorio *dir_base(void)
-{
-    return (t_entrada_directorio *)bloque_ptr(primer_bloque_directorio());
-}
-
-// =================== Superbloque ===================
+static t_superbloque *sb_map(void) { return (t_superbloque *)volumen_map; }
+static uint8_t *bloque_ptr(uint32_t nro) { return volumen_map + offset_bloque(nro); }
+static t_entrada_directorio *dir_base(void) { return (t_entrada_directorio *)bloque_ptr(primer_bloque_directorio()); }
 
 void escribir_superbloque(void)
 {
     memset(volumen_map, 0, tam_bloque);
     memcpy(volumen_map, &superbloque, sizeof(t_superbloque));
-
-    log_info(logger_storage,
-             "## Superbloque escrito - firma=%s tam_bloque=%u cant_bloques=%u bloques_dir=%u",
-             superbloque.firma, superbloque.tam_bloque,
-             superbloque.cant_bloques, superbloque.bloques_directorio);
+    log_info(logger_storage, "## Superbloque escrito - firma=%s", superbloque.firma);
 }
-
-// =================== FAT ===================
 
 void escribir_tabla_fat(void)
 {
     uint32_t primer_datos = primer_bloque_datos_pub();
-
     for (uint32_t i = 0; i < (uint32_t)cant_bloques; i++) {
         uint32_t valor = (i < primer_datos) ? FIN_CADENA_FAT : BLOQUE_LIBRE;
         tabla_fat[i] = valor;
     }
-
-    log_info(logger_storage,
-             "## FAT formateada - bloques_totales=%u bloques_fat=%u primer_datos=%u",
-             cant_bloques, cant_bloques_fat(), primer_datos);
+    log_info(logger_storage, "## FAT formateada - bloques_totales=%u", cant_bloques);
 }
 
 void cargar_tabla_fat(void)
 {
     tabla_fat = (uint32_t *)bloque_ptr(primer_bloque_fat());
-    log_debug(logger_storage, "FAT apuntada dentro del mmap (%u entradas válidas)", cant_bloques);
 }
-
-// =================== Directorio ===================
 
 void formatear_directorio(void)
 {
     uint64_t bytes_directorio = (uint64_t)bloques_directorio * tam_bloque;
     memset(bloque_ptr(primer_bloque_directorio()), 0, bytes_directorio);
-
     log_info(logger_storage, "## Directorio formateado - entradas=%u", entradas_directorio());
 }
 
@@ -119,12 +86,9 @@ int buscar_entrada_por_nombre(const char *nombre)
     return -1;
 }
 
-// =================== Inicialización / Formateo ===================
-
 void inicializar_filesystem(void)
 {
     mkdir(path_storage, 0755);
-
     path_volumen = string_from_format("%s/volumen.bin", path_storage);
     path_journal = string_from_format("%s/journal.txt", path_storage);
 
@@ -137,10 +101,8 @@ void inicializar_filesystem(void)
     struct stat st;
     fstat(fd_volumen, &st);
     bool existe = ((size_t)st.st_size >= (size_t)cant_bloques * tam_bloque);
-
     volumen_size = (size_t)cant_bloques * tam_bloque;
 
-    // Si no existe o es más chico, lo agrandamos
     if (!existe) {
         if (ftruncate(fd_volumen, (off_t)volumen_size) != 0) {
             log_error(logger_storage, "ftruncate falló: %s", strerror(errno));
@@ -156,16 +118,13 @@ void inicializar_filesystem(void)
 
     if (!existe) {
         log_info(logger_storage, "## Formateando volumen nuevo: %s", path_volumen);
-
         memset(&superbloque, 0, sizeof(superbloque));
         memcpy(superbloque.firma, MAGIC_STR, MAGIC_SIZE);
         superbloque.tam_bloque         = tam_bloque;
         superbloque.cant_bloques       = cant_bloques;
         superbloque.bloques_directorio = bloques_directorio;
 
-        // tabla_fat debe apuntar al mmap ANTES de escribirla
         cargar_tabla_fat();
-
         escribir_superbloque();
         escribir_tabla_fat();
         formatear_directorio();
@@ -175,25 +134,17 @@ void inicializar_filesystem(void)
     } else {
         memcpy(&superbloque, sb_map(), sizeof(superbloque));
         if (strncmp(superbloque.firma, MAGIC_STR, MAGIC_SIZE) != 0) {
-            log_error(logger_storage,
-                      "Firma inválida (%s). ¿Archivo corrupto o de otro FS?",
-                      superbloque.firma);
+            log_error(logger_storage, "Firma inválida (%s).", superbloque.firma);
             exit(EXIT_FAILURE);
         }
-        log_info(logger_storage,
-                 "## Volumen existente validado - tam_bloque=%u cant_bloques=%u bloques_dir=%u",
-                 superbloque.tam_bloque, superbloque.cant_bloques,
-                 superbloque.bloques_directorio);
-
         cargar_tabla_fat();
     }
 
     fd_journal = open(path_journal, O_RDWR | O_CREAT | O_APPEND, 0644);
-    if (fd_journal < 0)
+    if (fd_journal < 0) {
         log_error(logger_storage, "No se pudo abrir/crear journal: %s", strerror(errno));
-    else
+    } else {
         log_info(logger_storage, "## Journal abierto: %s", path_journal);
+        recuperar_journal(); 
+    }
 }
-
-
-// FIN AGREGADO TODO FEDE

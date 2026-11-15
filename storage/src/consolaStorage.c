@@ -1,12 +1,9 @@
-// COMIENZO AGREGADO TODO FEDE
-
 #include "storage.h"
 #include <ctype.h>
 #include <strings.h>
 #include <commons/string.h>
 #include <sys/mman.h>
-
-// ============== Helpers ==============
+#include <unistd.h>
 
 static int parse_hex_byte(const char *s, uint8_t *out)
 {
@@ -21,7 +18,7 @@ static uint8_t *bloque_ptr(uint32_t nro)
     return volumen_map + offset_bloque(nro);
 }
 
-// ============== INFO ==============
+static uint32_t proximo_asiento = 1;
 
 void cmd_info(void)
 {
@@ -36,8 +33,6 @@ void cmd_info(void)
     printf("  Entradas directorio: %u\n", entradas_directorio());
     pthread_mutex_unlock(&mutex_fs);
 }
-
-// ============== LS ==============
 
 void cmd_ls(void)
 {
@@ -55,8 +50,6 @@ void cmd_ls(void)
     printf("  Total ocupadas: %d\n", mostradas);
     pthread_mutex_unlock(&mutex_fs);
 }
-
-// ============== CAT ==============
 
 void cmd_cat(const char *nombre, uint32_t cant_bytes)
 {
@@ -97,9 +90,7 @@ void cmd_cat(const char *nombre, uint32_t cant_bytes)
     pthread_mutex_unlock(&mutex_fs);
 }
 
-// ============== WRITE ==============
-
-void cmd_write(const char *nombre, const char *hexa_content)
+void cmd_write(const char *nombre, const char *hexa_content, bool con_journal)
 {
     if (strlen(nombre) >= NOMBRE_MAX) {
         printf("ERROR: nombre demasiado largo (máx %d)\n", NOMBRE_MAX - 1);
@@ -130,7 +121,6 @@ void cmd_write(const char *nombre, const char *hexa_content)
     if (bloques_necesarios == 0) bloques_necesarios = 1;
 
     if (idx >= 0) {
-        // Reemplazo: liberar cadena anterior
         leer_entrada_directorio((uint32_t)idx, &e);
         uint32_t b = e.primer_bloque;
         while (b != FIN_CADENA_FAT && b < (uint32_t)cant_bloques) {
@@ -139,7 +129,6 @@ void cmd_write(const char *nombre, const char *hexa_content)
             b = sig;
         }
     } else {
-        // Buscar entrada libre
         int libre = -1;
         t_entrada_directorio tmp;
         for (uint32_t i = 0; i < entradas_directorio(); i++) {
@@ -158,7 +147,6 @@ void cmd_write(const char *nombre, const char *hexa_content)
         e.nombre[NOMBRE_MAX - 1] = '\0';
     }
 
-    // Asignar bloques
     uint32_t asignados[20];
     uint32_t n_asignados = 0;
     bool sin_espacio = false;
@@ -183,10 +171,29 @@ void cmd_write(const char *nombre, const char *hexa_content)
         return;
     }
 
-    for (uint32_t i = 0; i + 1 < n_asignados; i++)
+    for (uint32_t i = 0; i + 1 < n_asignados; i++) {
         tabla_fat[asignados[i]] = asignados[i + 1];
+    }
 
-    // Escribir contenido
+    e.estado        = 1;
+    e.tamanio       = (uint32_t)cant_bytes;
+    e.primer_bloque = asignados[0];
+
+    uint32_t id_asiento = proximo_asiento++;
+    if (con_journal) {
+        journal_iniciar_asiento(id_asiento);
+        for (uint32_t i = 0; i < n_asignados; i++) {
+            journal_registrar_mod_data(id_asiento, asignados[i], &bytes[i * tam_bloque]);
+        }
+        for (uint32_t i = 0; i + 1 < n_asignados; i++) {
+            journal_registrar_mod_fat(id_asiento, asignados[i], asignados[i + 1]);
+        }
+        journal_registrar_mod_fat(id_asiento, asignados[n_asignados - 1], FIN_CADENA_FAT);
+        journal_registrar_mod_dir(id_asiento, idx, &e);
+        journal_commit(id_asiento);
+        usleep(retardo_commit * 1000); 
+    }
+
     uint32_t restantes = (uint32_t)cant_bytes;
     for (uint32_t i = 0; i < n_asignados; i++) {
         uint32_t a_escribir = restantes > (uint32_t)tam_bloque ? (uint32_t)tam_bloque : restantes;
@@ -196,22 +203,19 @@ void cmd_write(const char *nombre, const char *hexa_content)
         restantes -= a_escribir;
     }
 
-    // Actualizar entrada de directorio
-    e.estado        = 1;
-    e.tamanio       = (uint32_t)cant_bytes;
-    e.primer_bloque = asignados[0];
     escribir_entrada_directorio((uint32_t)idx, &e);
-
     msync(volumen_map, volumen_size, MS_SYNC);
     fsync(fd_volumen);
+
+    if (con_journal) {
+        journal_applied(id_asiento);
+    }
 
     printf("OK: '%s' escrito (%zu bytes)\n", nombre, cant_bytes);
     pthread_mutex_unlock(&mutex_fs);
 }
 
-// ============== RM ==============
-
-void cmd_rm(const char *nombre)
+void cmd_rm(const char *nombre, bool con_journal)
 {
     pthread_mutex_lock(&mutex_fs);
 
@@ -224,6 +228,22 @@ void cmd_rm(const char *nombre)
 
     t_entrada_directorio e;
     leer_entrada_directorio((uint32_t)idx, &e);
+
+    t_entrada_directorio e_vacia = {0};
+    e_vacia.estado = 0;
+
+    uint32_t id_asiento = proximo_asiento++;
+    if (con_journal) {
+        journal_iniciar_asiento(id_asiento);
+        uint32_t b = e.primer_bloque;
+        while (b != FIN_CADENA_FAT && b < (uint32_t)cant_bloques) {
+            journal_registrar_mod_fat(id_asiento, b, BLOQUE_LIBRE);
+            b = tabla_fat[b];
+        }
+        journal_registrar_mod_dir(id_asiento, idx, &e_vacia);
+        journal_commit(id_asiento);
+        usleep(retardo_commit * 1000); 
+    }
 
     uint32_t b = e.primer_bloque;
     while (b != FIN_CADENA_FAT && b < (uint32_t)cant_bloques) {
@@ -241,11 +261,13 @@ void cmd_rm(const char *nombre)
     msync(volumen_map, volumen_size, MS_SYNC);
     fsync(fd_volumen);
 
+    if (con_journal) {
+        journal_applied(id_asiento);
+    }
+
     printf("OK: '%s' eliminado\n", nombre);
     pthread_mutex_unlock(&mutex_fs);
 }
-
-// ============== Hilo de consola ==============
 
 void *hilo_consola(void *arg)
 {
@@ -274,16 +296,14 @@ void *hilo_consola(void *arg)
             char *nom = strtok(NULL, " ");
             char *hexa = strtok(NULL, " ");
             if (!nom || !hexa) { printf("Uso: WRITE <nombre> <hexa>\n"); continue; }
-            cmd_write(nom, hexa);
+            cmd_write(nom, hexa, true);
         } else if (strcasecmp(cmd, "RM") == 0) {
             char *nom = strtok(NULL, " ");
             if (!nom) { printf("Uso: RM <nombre>\n"); continue; }
-            cmd_rm(nom);
+            cmd_rm(nom, true);
         } else {
             printf("Comando desconocido: %s\n", cmd);
         }
     }
     return NULL;
 }
-
-// FIN AGREGADO TODO FEDE
