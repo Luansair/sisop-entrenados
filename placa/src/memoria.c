@@ -4,6 +4,7 @@
 
 typedef struct t_pagina
 {
+	uint32_t jid;
 	uint32_t numero;
 	uint32_t slot_offload;
 	int marco;
@@ -50,15 +51,6 @@ static t_job_memoria *buscar_job(uint32_t jid)
 		if (job->jid == jid)
 			return job;
 	return NULL;
-}
-
-static uint32_t jid_de_pagina(t_pagina *pagina)
-{
-	for (t_job_memoria *job = jobs; job != NULL; job = job->siguiente)
-		for (size_t i = 0; i < job->capacidad_paginas; i++)
-			if (job->paginas[i] == pagina)
-				return job->jid;
-	return 0;
 }
 
 static t_pagina *buscar_pagina(uint32_t jid, uint32_t numero)
@@ -169,6 +161,7 @@ bool crear_job_memoria(uint32_t jid, const char *path)
 	job->siguiente = jobs;
 	jobs = job;
 	pthread_mutex_unlock(&mutex_memoria);
+	usleep((useconds_t)retardo_memoria * 1000);
 	log_info(logger_placa, "## JID: %u - Job Creado", jid);
 	return true;
 }
@@ -225,7 +218,7 @@ static bool volcar_pagina(t_pagina *pagina, int marco)
 		fflush(archivo_offload) != 0)
 		return false;
 	log_info(logger_placa, "## JID: %u - Bajada al Offload - Página: %u",
-			 jid_de_pagina(pagina), pagina->numero);
+			 pagina->jid, pagina->numero);
 	pagina->modificada = false;
 	return true;
 }
@@ -262,12 +255,8 @@ bool cargar_pagina_job(uint32_t jid, uint32_t numero)
 			pthread_mutex_unlock(&mutex_memoria);
 			return false;
 		}
-		t_job_memoria *duenio = NULL;
-		for (duenio = jobs; duenio != NULL; duenio = duenio->siguiente)
-			for (size_t i = 0; i < duenio->capacidad_paginas; i++)
-				if (duenio->paginas[i] == victima)
-					log_info(logger_placa, "## Reemplazo - Marco: %d - JID Víctima: %u - Página Víctima: %u",
-							 marco, duenio->jid, victima->numero);
+		log_info(logger_placa, "## Reemplazo - Marco: %d - JID Víctima: %u - Página Víctima: %u",
+				 marco, victima->jid, victima->numero);
 		victima->marco = -1;
 	}
 
@@ -285,6 +274,7 @@ bool cargar_pagina_job(uint32_t jid, uint32_t numero)
 	duenios_marco[marco] = pagina;
 	log_info(logger_placa, "## JID: %u - Subida a Memoria - Página: %u - Marco: %d", jid, numero, marco);
 	pthread_mutex_unlock(&mutex_memoria);
+	usleep((useconds_t)retardo_memoria * 1000);
 	return true;
 }
 
@@ -296,12 +286,14 @@ bool obtener_marco_job(uint32_t jid, uint32_t numero, uint32_t *marco, t_resulta
 	{
 		*resultado = RESULTADO_ERROR;
 		pthread_mutex_unlock(&mutex_memoria);
+		usleep((useconds_t)retardo_memoria * 1000);
 		return true;
 	}
 	if (pagina->marco < 0)
 	{
 		*resultado = RESULTADO_PAGE_FAULT;
 		pthread_mutex_unlock(&mutex_memoria);
+		usleep((useconds_t)retardo_memoria * 1000);
 		return true;
 	}
 	pagina->lockeada = true;
@@ -310,6 +302,7 @@ bool obtener_marco_job(uint32_t jid, uint32_t numero, uint32_t *marco, t_resulta
 	*marco = (uint32_t)pagina->marco;
 	*resultado = RESULTADO_OK;
 	pthread_mutex_unlock(&mutex_memoria);
+	usleep((useconds_t)retardo_memoria * 1000);
 	return true;
 }
 
@@ -381,9 +374,11 @@ bool asignar_memoria_job(uint32_t jid, uint32_t tamanio, uint32_t *direccion)
 			pthread_mutex_unlock(&mutex_memoria);
 			return false;
 		}
+		nuevas[i]->jid = jid;
 		nuevas[i]->numero = inicio + i;
 		nuevas[i]->slot_offload = slots[i];
 		nuevas[i]->marco = -1;
+		usleep((useconds_t)retardo_offload * 1000);
 		uint8_t *ceros = calloc(1, (size_t)tam_pagina);
 		if (ceros == NULL ||
 			fseek(archivo_offload, (long)slots[i] * tam_pagina, SEEK_SET) != 0 ||
@@ -433,6 +428,7 @@ bool asignar_memoria_job(uint32_t jid, uint32_t tamanio, uint32_t *direccion)
 	job->paginas_asignadas += paginas_necesarias;
 	*direccion = inicio * (uint32_t)tam_pagina;
 	pthread_mutex_unlock(&mutex_memoria);
+	usleep((useconds_t)retardo_memoria * 1000);
 	log_info(logger_placa, "## JID: %u - Asignación - Dirección Lógica: %u - Tamaño: %u", jid, *direccion, tamanio);
 	return true;
 }
@@ -473,6 +469,7 @@ bool liberar_memoria_job(uint32_t jid, uint32_t direccion)
 	}
 	free(asignacion);
 	pthread_mutex_unlock(&mutex_memoria);
+	usleep((useconds_t)retardo_memoria * 1000);
 	log_info(logger_placa, "## JID: %u - Liberación - Dirección Lógica: %u - Tamaño: %u", jid, direccion, tamanio);
 	return true;
 }
@@ -496,7 +493,7 @@ bool leer_memoria_job(uint32_t jid, uint32_t direccion, uint32_t tamanio, void *
 		size_t marco = (direccion + i) / (uint32_t)tam_pagina;
 		size_t desplazamiento = (direccion + i) % (uint32_t)tam_pagina;
 		t_pagina *pagina = duenios_marco[marco];
-		if (pagina == NULL || !pagina->lockeada || jid_de_pagina(pagina) != jid)
+		if (pagina == NULL || !pagina->lockeada || pagina->jid != jid)
 		{
 			free(datos);
 			pthread_mutex_unlock(&mutex_memoria);
@@ -526,7 +523,7 @@ bool escribir_memoria_job(uint32_t jid, uint32_t direccion, uint32_t tamanio, co
 		size_t marco = (direccion + i) / (uint32_t)tam_pagina;
 		size_t desplazamiento = (direccion + i) % (uint32_t)tam_pagina;
 		t_pagina *pagina = duenios_marco[marco];
-		if (pagina == NULL || !pagina->lockeada || jid_de_pagina(pagina) != jid)
+		if (pagina == NULL || !pagina->lockeada || pagina->jid != jid)
 		{
 			pthread_mutex_unlock(&mutex_memoria);
 			return false;
@@ -603,6 +600,7 @@ bool finalizar_job_memoria(uint32_t jid)
 	}
 	free(job);
 	pthread_mutex_unlock(&mutex_memoria);
+	usleep((useconds_t)retardo_memoria * 1000);
 	return true;
 }
 
@@ -618,9 +616,10 @@ void mostrar_info_memoria(void)
 	for (size_t i = 0; i < cantidad_slots; i++)
 		if (slots_ocupados[i]) offload_usado++;
 	for (t_job_memoria *job = jobs; job != NULL; job = job->siguiente) jobs_actuales++;
-	printf("Frames: libres=%zu lockeados=%zu totales=%zu | Offload: %.1f%% | Jobs=%zu\n",
-		   libres, lockeados, cantidad_frames,
-		   cantidad_slots == 0 ? 0.0 : 100.0 * offload_usado / cantidad_slots, jobs_actuales);
+	printf("Memoria: %.1f%% ocupada | Offload: %.1f%% ocupado | Frames: libres=%zu lockeados=%zu totales=%zu | Jobs=%zu\n",
+		   cantidad_frames == 0 ? 0.0 : 100.0 * (cantidad_frames - libres) / cantidad_frames,
+		   cantidad_slots == 0 ? 0.0 : 100.0 * offload_usado / cantidad_slots,
+		   libres, lockeados, cantidad_frames, jobs_actuales);
 	pthread_mutex_unlock(&mutex_memoria);
 }
 
