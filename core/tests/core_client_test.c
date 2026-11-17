@@ -1,13 +1,14 @@
 #include <cspecs/cspec.h>
 
 #include <net/socket/connection.h>
-#include <net/protocol/protocol.h>
+#include <utils/shared.h>
 #include <client/core_client.h>
 #include <registros.h>
 #include "mocks/sched_mock.h"
 
 #include <sys/socket.h>
 #include <pthread.h>
+#include <string.h>
 
 // =========== HELPERS =============
 
@@ -22,8 +23,8 @@ typedef struct {
 static conn_pair make_pair(void) {
     int fds[2];
     socketpair(AF_UNIX, SOCK_STREAM, 0, fds);
-    conn_pair p = { 
-        .a = connection_create(fds[0]), 
+    conn_pair p = {
+        .a = connection_create(fds[0]),
         .b = connection_create(fds[1])
     };
     return p;
@@ -38,49 +39,23 @@ static void destroy_pair(conn_pair p) {
 
 /// @brief Context of the test for operation and diagnostics.
 typedef struct {
-    char *error;
     int jid;
-    int received_jid;
-    uint32_t received_page;
-    uint32_t frame;
     t_valores_reg regs;
     op_code received_req;
-    uint8_t received_core_id;
 } respond_ctx;
 
-static t_package *create_dummy_pkg() {
-    t_buffer *dummy_buf = buffer_create(0);
-    uint8_t dummy_value = 0;
-    buffer_add_ui8(dummy_buf, dummy_value);
-    return package_create(OP_NONE, dummy_buf);
-}
-
-static t_package *create_assign_job_pkg(int jid, t_valores_reg regs) {
-    t_buffer *buf = buffer_create(0);
-    buffer_add_ui32(buf, (uint32_t)jid);
-    for (int i = 0; i < CANT_REGISTROS; i++) {
-        buffer_add_ui32(buf, regs.v[i]);
-    }
-    return package_create(OP_ASSIGN_JOB, buf);
-}
-
-static t_package *respond(t_package *req, void *vctx) {
+/// @brief Plays the Planificador's side of SOLICITUD_JOB/ENVIAR_JOB, using
+/// the real wire function (enviar_job) so the test exercises the actual
+/// shared protocol, not a reimplementation of it.
+static void respond(t_mock_request *req, int fd, void *vctx) {
     respond_ctx *c = vctx;
+    c->received_req = req->codigo;
 
-    op_code req_code = package_get_op_code(req);
-    c->received_req = req_code;
+    if (req->codigo != SOLICITUD_JOB) return;
 
-    t_buffer *req_buf = package_get_buffer(req);
-
-    if (buffer_read_ui8(req_buf, &c->received_core_id) != 0) {
-        c->error = "Could not read core_id from request buffer.";
-    }
-
-    if (req_code == OP_REQ_JOB) {
-        return create_assign_job_pkg(c->jid, c->regs);
-    }
-
-    return create_dummy_pkg();
+    t_contexto_ejecucion ctx;
+    memcpy(ctx.registros, c->regs.v, sizeof(ctx.registros));
+    enviar_job(fd, (uint32_t)c->jid, &ctx, "dummy.pseudo");
 }
 
 context(core_client_tests) {
@@ -106,17 +81,15 @@ context(core_client_tests) {
                 regs_ctx.v[i] = i * 2 + 1;
             }
             respond_ctx ctx = {
-                .error = NULL,
                 .jid = 42,
                 .regs = regs_ctx,
-                .received_req = OP_NONE,
-                .received_core_id = 0
+                .received_req = OK,
             };
 
             pthread_t tid;
             should_int(sched_mock_n_serve(sched_pair.b, respond, &ctx, 1, &tid))
                 be equal to(0);
-            
+
             // ------ Act ------
             int jid = 0;
             t_valores_reg regs = {0};
@@ -130,9 +103,7 @@ context(core_client_tests) {
                 if (regs.v[i] != i * 2 + 1) break;
             }
 
-            should_ptr(ctx.error) be null;
-            should_int(ctx.received_req) be equal to(OP_REQ_JOB);
-            should_int(ctx.received_core_id) be equal to(core_id);
+            should_int(ctx.received_req) be equal to(SOLICITUD_JOB);
 
             // ----- Cleanup -----
             pthread_join(tid, NULL);

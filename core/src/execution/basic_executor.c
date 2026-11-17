@@ -143,7 +143,8 @@ int execute_basic_inst(const t_instruccion *inst, t_registros *registros) {
     nombre_inst nombre_inst = INST_UNKNOWN;
     obt_nombre_inst(inst, &nombre_inst);
 
-    if (nombre_inst >= INST_UNKNOWN || basic_handlers[nombre_inst] == NULL) return -1;
+    if ((size_t)nombre_inst >= sizeof(basic_handlers) / sizeof(basic_handlers[0]) ||
+        basic_handlers[nombre_inst] == NULL) return -1;
 
     return basic_handlers[nombre_inst](inst, registros);
 }

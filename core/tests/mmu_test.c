@@ -3,7 +3,7 @@
 #include "mocks/placa_mock.h"
 
 #include <net/socket/connection.h>
-#include <net/protocol/protocol.h>
+#include <utils/shared.h>
 #include <client/core_client.h>
 #include <registros.h>
 #include <memory/mmu.h>
@@ -25,8 +25,8 @@ typedef struct {
 static conn_pair make_pair(void) {
     int fds[2];
     socketpair(AF_UNIX, SOCK_STREAM, 0, fds);
-    conn_pair p = { 
-        .a = connection_create(fds[0]), 
+    conn_pair p = {
+        .a = connection_create(fds[0]),
         .b = connection_create(fds[1])
     };
     return p;
@@ -44,28 +44,22 @@ typedef struct {
     uint32_t frame;  // Frame that the Placa has to give.
 } respond_ctx;
 
-static t_package *create_frame_pkg(uint32_t frame) {
-    t_buffer *buf = buffer_create(0);
-    buffer_add_ui8(buf, (uint8_t)PAGE_OK);
-    buffer_add_ui32(buf, frame);
-    t_package *pkg = package_create(OP_RES_FRAME, buf);
-    return pkg;
-}
-
-static t_package *respond(t_package *req, void *vctx) {
+/// @brief Plays the Placa's side of OBTENER_MARCO/RESPUESTA_MEMORIA with the
+/// real wire format (crear_paquete/cargar_*_a_paquete/enviar_paquete), the
+/// same primitives placa_obtener_marco() expects on the other end.
+static void respond(t_mock_request *req, int fd, void *vctx) {
     respond_ctx *c = vctx;
 
-    t_buffer *buf = package_get_buffer(req);
-    uint32_t jid = 0;
-    uint32_t page = 0;
-
-    buffer_read_ui32(buf, &jid);
-    buffer_read_ui32(buf, &page);
-
+    uint32_t jid = recibir_uint32_de_buffer(req->buffer);
+    uint32_t page = recibir_uint32_de_buffer(req->buffer);
     c->jid = (int)jid;
     c->page = page;
 
-    return create_frame_pkg(c->frame);
+    t_paquete *p = crear_paquete(RESPUESTA_MEMORIA);
+    cargar_int_a_paquete(p, (int)RESULTADO_OK);
+    cargar_uint32_a_paquete(p, c->frame);
+    enviar_paquete(p, fd);
+    eliminar_paquete(p);
 }
 
 context(mmu_test) {
@@ -92,16 +86,16 @@ context(mmu_test) {
             // t_log *logger = log_create("mmu_test.log", "MMU_Test", true, LOG_LEVEL_DEBUG);
             t_mmu *mmu = mmu_create(client, page_size, NULL);
 
-            respond_ctx ctx = { 
+            respond_ctx ctx = {
                 .jid = 0,
                 .page = 0,
-                .frame = 15 
+                .frame = 15
             };
 
             pthread_t tid;
             should_int(placa_mock_n_serve(placa_pair.b, respond, &ctx, 1, &tid))
                 be equal to(0);
-            
+
             // ------ Act ------
             uint32_t phys_addr = 0;
             t_page_result pr = mmu_translate(mmu, jid, 15038, &phys_addr);

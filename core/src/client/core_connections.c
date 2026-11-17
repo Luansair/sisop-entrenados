@@ -7,7 +7,6 @@ static t_connection *connect_shared(char *ip, char *port) {
     t_connection *c = client_connect(ip, port);
     if (!c) return NULL;
     if (!lc_handshake(connection_fd(c))) { connection_destroy(c); return NULL; }
-    connection_set_shared_protocol(c);
     return c;
 }
 t_connection *core_connect_to_scheduler(char *ip, char *port) { return connect_shared(ip, port); }

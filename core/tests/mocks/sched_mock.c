@@ -1,6 +1,6 @@
 #include "sched_mock.h"
 
-#include <net/protocol/protocol.h>
+#include <utils/shared.h>
 #include <stdlib.h>
 
 /// @brief Represents the arguments needed by the Scheduler
@@ -18,29 +18,30 @@ typedef struct {
 void *sched_n_serve_thread(void *args) {
     if (!args) return NULL;
     sched_mock_serve_args *a = args;
+    int fd = connection_fd(a->conn);
 
     for (int i = 0; i < a->n; i++) {
-        t_package *req = NULL;
-        if (protocol_recv_package(a->conn, &req) != 0) {
-            free(args);
-            return NULL;
-        }
+        int op = recibir_operacion(fd);
+        if (op == -1) { free(args); return NULL; }
 
-        t_package *res = a->respond(req, a->ctx);
-        package_destroy(req);
+        // SOLICITUD_JOB es el único request de este protocolo sin payload
+        // (ver enviar_solicitud_job en utils/conexiones.c).
+        t_mock_request req = {
+            .codigo = (op_code)op,
+            .buffer = (op == SOLICITUD_JOB) ? NULL : recibir_paquete(fd)
+        };
 
-        if (res) {
-            protocol_send_package(a->conn, res);
-            package_destroy(res);
-        }
+        a->respond(&req, fd, a->ctx);
+
+        if (req.buffer) limpiar_buffer(req.buffer);
     }
     free(args);
     return NULL;
 }
 
 int sched_mock_n_serve(
-    t_connection *conn, 
-    t_res_fn respond, 
+    t_connection *conn,
+    t_res_fn respond,
     void *ctx,
     int n,
     pthread_t *tid_out) {
@@ -50,17 +51,17 @@ int sched_mock_n_serve(
     sched_mock_serve_args *args = malloc(sizeof(sched_mock_serve_args));
     if (!args) return -1;
     *args = (sched_mock_serve_args) {
-        .conn = conn, 
-        .respond = respond, 
+        .conn = conn,
+        .respond = respond,
         .ctx = ctx,
         .n = n
     };
-    
+
     pthread_t tid;
     if (pthread_create(&tid, NULL, sched_n_serve_thread, args) != 0) {
         free(args);
         return -1;
-    } 
+    }
 
     if (!tid_out) {
         pthread_detach(tid);

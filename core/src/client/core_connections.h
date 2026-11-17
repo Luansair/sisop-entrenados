@@ -1,7 +1,6 @@
 #pragma once
 
 #include <net/socket/connection.h>
-#include <net/protocol/op_code.h>
 
 #include <stdint.h>
 

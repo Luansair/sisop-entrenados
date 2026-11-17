@@ -151,7 +151,14 @@ static t_exec_result core_cycle_steps_impl(t_core *core, t_page_lock_owner *pl_o
 	}
 	
 	// Execute the instruction
-    log_info(core->logger, "## JID: %d - Ejecutando: %s", core->current_job.jid, inst_str);
+    {
+        const char *sep = strchr(inst_str, ' ');
+        if (sep)
+            log_info(core->logger, "## JID: %d - Ejecutando: %.*s - %s",
+                     core->current_job.jid, (int)(sep - inst_str), inst_str, sep + 1);
+        else
+            log_info(core->logger, "## JID: %d - Ejecutando: %s -", core->current_job.jid, inst_str);
+    }
 	t_exec_result er = core_execute(core, decoded);
 	if (er.status == EXEC_ERROR) {
         decoded_destroy(&decoded);
@@ -179,7 +186,7 @@ static t_exec_result core_cycle_steps_impl(t_core *core, t_page_lock_owner *pl_o
     }
     if (has_interrupt) {
         decoded_destroy(&decoded);
-        log_info(core->logger, "## Interrupción recibida.");
+        log_info(core->logger, "## Interrupción recibida");
         return (t_exec_result){.status = EXEC_YIELD, .reason = REASON_INTERRUPT};
     }
     decoded_destroy(&decoded);

@@ -1,8 +1,7 @@
 #ifndef UTILS_CONNECTION_H
 #define UTILS_CONNECTION_H
 
-#include <net/protocol/package.h>
-
+#include <stdint.h>
 #include <stdbool.h>
 
 /// @brief Wrapper for a TCP socket.
@@ -21,8 +20,6 @@ int connection_recv_all(t_connection *connection ,uint8_t *data, uint32_t size);
 
 bool connection_is_closed(const t_connection *connection);
 int connection_fd(const t_connection *connection);
-void connection_set_shared_protocol(t_connection *connection);
-bool connection_uses_shared_protocol(const t_connection *connection);
 
 /// @brief Checks if the connection has data available for reading.
 /// @param connection The connection to check.

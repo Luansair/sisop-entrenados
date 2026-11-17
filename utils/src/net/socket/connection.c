@@ -9,7 +9,6 @@
 struct t_connection {
     int socket_fd;
     bool is_closed;
-    bool shared_protocol;
 };
 
 bool is_valid_socket_fd(int socket_fd) {
@@ -27,7 +26,6 @@ t_connection* connection_create(int socket_fd) {
 
     connection->socket_fd = socket_fd;
     connection->is_closed = false;
-    connection->shared_protocol = false;
 
     return connection;
 }
@@ -105,8 +103,6 @@ bool connection_is_closed(const t_connection *connection) {
 }
 
 int connection_fd(const t_connection *c) { return c ? c->socket_fd : -1; }
-void connection_set_shared_protocol(t_connection *c) { if (c) c->shared_protocol = true; }
-bool connection_uses_shared_protocol(const t_connection *c) { return c && c->shared_protocol; }
 
 bool connection_has_data(const t_connection *connection, int timeout_ms) {
     if (!connection || connection->is_closed) return false;

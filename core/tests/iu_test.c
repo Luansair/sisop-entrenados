@@ -5,6 +5,7 @@
 #include <iu.h>
 #include <registros.h>
 #include <job_ctx.h>
+#include <utils/shared.h>
 
 #include <sys/socket.h>
 #include <pthread.h>
@@ -23,8 +24,8 @@ static conn_pair make_pair(void) {
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) != 0) {
         return (conn_pair){.a = NULL, .b = NULL};
     }
-    conn_pair p = { 
-        .a = connection_create(fds[0]), 
+    conn_pair p = {
+        .a = connection_create(fds[0]),
         .b = connection_create(fds[1])
     };
     return p;
@@ -42,36 +43,25 @@ typedef struct {
     uint32_t n_pages;      ///< Indicates amount of pages
 } respond_ctx;
 
-
-static t_package *create_dummy_pkg() {
-    t_buffer *dummy_buf = buffer_create(0);
-    uint8_t dummy_value = 0;
-    buffer_add_ui8(dummy_buf, dummy_value);
-    return package_create(OP_NONE, dummy_buf);
-}
-
-static t_package *create_frame_pkg(uint32_t frame) {
-    t_buffer *buf = buffer_create(0);
-    buffer_add_ui8(buf, (uint8_t)PAGE_OK);
-    buffer_add_ui32(buf, frame);
-    t_package *pkg = package_create(OP_RES_FRAME, buf);
-    return pkg;
-}
-
-static t_package *respond(t_package *req, void *vctx) {
+/// @brief Plays the Placa's side of OBTENER_MARCO/RESPUESTA_MEMORIA with the
+/// real wire format, the same primitives placa_obtener_marco() expects.
+static void respond(t_mock_request *req, int fd, void *vctx) {
     respond_ctx *c = vctx;
 
-    t_buffer *buf = package_get_buffer(req);
-    uint32_t jid = 0;
-    uint32_t page = 0;
-
-    buffer_read_ui32(buf, &jid);
-    buffer_read_ui32(buf, &page);
-
+    uint32_t jid = recibir_uint32_de_buffer(req->buffer);
+    uint32_t page = recibir_uint32_de_buffer(req->buffer);
     c->jid = (int)jid;
-    if (page >= c->n_pages) return create_dummy_pkg();
 
-    return create_frame_pkg(c->page_frame[page]);
+    t_paquete *p = crear_paquete(RESPUESTA_MEMORIA);
+    if (page >= c->n_pages) {
+        cargar_int_a_paquete(p, (int)RESULTADO_ERROR);
+        cargar_uint32_a_paquete(p, 0);
+    } else {
+        cargar_int_a_paquete(p, (int)RESULTADO_OK);
+        cargar_uint32_a_paquete(p, c->page_frame[page]);
+    }
+    enviar_paquete(p, fd);
+    eliminar_paquete(p);
 }
 
 context(IU_Test) {
