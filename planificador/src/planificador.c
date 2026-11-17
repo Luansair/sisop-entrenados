@@ -17,6 +17,11 @@ int main(int argc, char *argv[])
 	config_planificador = iniciar_config(path_config);
 	leer_config_planificador(config_planificador);
 	logger_planificador = iniciar_logger("planificador.log", "PLANIFICADOR", log_level);
+    if (grado_multiprogramacion <= 0 || rr_quantum <= 0 || estimacion_inicial <= 0 ||
+        hrrn_alfa < 0 || hrrn_alfa > 1 ||
+        (strcmp(algoritmo_planificacion, "FIFO") && strcmp(algoritmo_planificacion, "RR") && strcmp(algoritmo_planificacion, "HRRN"))) {
+        log_error(logger_planificador, "Configuracion de planificacion invalida"); return EXIT_FAILURE;
+    }
 
 	log_info(logger_planificador, "## Planificador iniciado - Job Inicial: %s", path_job_inicial);
 
@@ -35,15 +40,21 @@ int main(int argc, char *argv[])
 
 	pcbs_por_jid = crear_diccionario_con_semaforos();
 
-	pthread_mutex_init(&mutex_exec, NULL);
+	pthread_mutexattr_t recursive;
+    pthread_mutexattr_init(&recursive);
+    pthread_mutexattr_settype(&recursive, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(&mutex_exec, &recursive);
+    pthread_mutexattr_destroy(&recursive);
 	pthread_mutex_init(&mutex_multiprogramacion, NULL);
 
 	// ---- Servicios (Loader/Labeler/Logger) ----
 	cola_loader  = crear_lista_con_semaforos();
 	cola_labeler = crear_lista_con_semaforos();
 	cola_logger  = crear_lista_con_semaforos();
+    cola_checkpoint = crear_lista_con_semaforos();
 	pthread_mutex_init(&mutex_archivo_reportes, NULL);
 	pthread_mutex_init(&mutex_socket_placa, NULL);
+    pthread_mutex_init(&mutex_socket_storage, NULL);
 
 	archivo_reportes = fopen(path_reportes, "a");
 	if (archivo_reportes == NULL)
@@ -53,7 +64,7 @@ int main(int argc, char *argv[])
 	}
 
 	// ---- Job inicial (JID 0) ----
-	crear_job_inicial(path_job_inicial);
+	if (!crear_job_inicial(path_job_inicial)) { log_error(logger_planificador, "No se pudo crear el Job inicial"); return EXIT_FAILURE; }
 
 	// ---- Hilo de planificación de corto plazo ----
 	pthread_t hilo_corto_plazo;
@@ -68,6 +79,9 @@ int main(int argc, char *argv[])
 	pthread_detach(hilo_loader_th);
 	pthread_detach(hilo_labeler_th);
 	pthread_detach(hilo_logger_th);
+    pthread_t checkpoint_thread;
+    pthread_create(&checkpoint_thread, NULL, hilo_checkpoint, NULL);
+    pthread_detach(checkpoint_thread);
 
 	// Servidor multihilo para atender las conexiones entrantes de los Cores.
 	// El bind()/listen() se hacen acá, de forma sincrónica, antes de crear

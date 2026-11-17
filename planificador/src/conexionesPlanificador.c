@@ -47,6 +47,7 @@ void *atender_cliente_core(void *arg)
 {
 	int fd_conexion = *(int *)arg;
 	free(arg);
+    iniciar_core(fd_conexion);
 
 	char *identificador_core = NULL;
 
@@ -80,6 +81,7 @@ void *atender_cliente_core(void *arg)
 		case -1:
 			log_info(logger_planificador, "## Se desconectó el Core <%s> - FD: <%d>",
 					 identificador_core ? identificador_core : "desconocido", fd_conexion);
+            desconectar_core(fd_conexion);
 			free(identificador_core);
 			liberar_conexion(fd_conexion);
 			pthread_exit(NULL);
@@ -93,83 +95,39 @@ void *atender_cliente_core(void *arg)
 	return NULL;
 }
 
-void registrar_core_libre(int fd_core, const char *id_core)
-{
-	log_info(logger_planificador, "## Core <%s> disponible - FD: <%d>", id_core, fd_core);
-
-	int *fd_ptr = malloc(sizeof(int));
-	*fd_ptr = fd_core;
-	agregar_a_lista(cola_cores_libres, fd_ptr);
-}
-
-void enviar_job_a_core(int fd_core, t_pcb *pcb)
-{
-	enviar_job(fd_core, pcb->jid, &pcb->contexto, pcb->path_pseudocodigo);
-}
-
-void manejar_devolucion_contexto(int fd_core)
-{
-	uint32_t jid;
-	uint32_t pagina;
-	t_contexto_ejecucion contexto;
-	t_motivo_devolucion motivo;
-
-	recibir_devolucion_contexto_con_pagina(fd_core, &jid, &contexto, &motivo, &pagina);
-
-	t_pcb *pcb = buscar_pcb(jid);
-	if (pcb == NULL)
-		return;
-
-	pcb->contexto = contexto;
-
-	pthread_mutex_lock(&mutex_exec);
-	if (job_en_exec_actual == pcb)
-		job_en_exec_actual = NULL;
-	pthread_mutex_unlock(&mutex_exec);
-
-	registrar_core_libre(fd_core, "?");
-
-	switch (motivo)
-	{
-	case MOTIVO_QUANTUM:
-		pcb->estado = READY;
-		agregar_a_lista(cola_ready, pcb);
-
-		log_info(logger_planificador,
-				 "## (%u) Pasa del estado EXEC al estado READY", jid);
-		break;
-
-	case MOTIVO_EXIT:
-		finalizar_job(pcb);
-		break;
-
-	case MOTIVO_SYSCALL_BLOQUEANTE:
-	case MOTIVO_PAGE_FAULT:
-		// La syscall bloqueante llega por separado como SOLICITUD_SYSCALL.
-		pcb->estado = BLOCKED;
-		agregar_a_lista(cola_blocked, pcb);
-
-		log_info(logger_planificador,
-				 "## (%u) Pasa del estado EXEC al estado BLOCKED", jid);
-		if (motivo == MOTIVO_PAGE_FAULT)
-		{
-			pthread_mutex_lock(&mutex_socket_placa);
-			bool cargada = placa_cargar_pagina(socket_placa, jid, pagina);
-			pthread_mutex_unlock(&mutex_socket_placa);
-			if (!cargada)
-			{
-				log_error(logger_planificador, "## (%u) No se pudo cargar la página %u", jid, pagina);
-				sacar_elemento_de_lista(cola_blocked, pcb);
-				finalizar_job(pcb);
-				break;
-			}
-			sacar_elemento_de_lista(cola_blocked, pcb);
-			pcb->estado = READY;
-			agregar_a_lista(cola_ready, pcb);
-			log_info(logger_planificador, "## (%u) Pasa del estado BLOCKED al estado READY", jid);
-		}
-		// El Job sigue "en el sistema" mientras está bloqueado: no se
-		// libera cupo de multiprogramación acá, eso es sólo para EXIT.
-		break;
-	}
+void enviar_job_a_core(int fd, t_pcb *p) { enviar_job(fd, p->jid, &p->contexto, p->path_pseudocodigo); }
+void manejar_devolucion_contexto(int fd) {
+    uint32_t jid, page; t_contexto_ejecucion ctx; t_motivo_devolucion reason;
+    recibir_devolucion_contexto_con_pagina(fd, &jid, &ctx, &reason, &page);
+    pthread_mutex_lock(&mutex_exec);
+    t_pcb *p = buscar_pcb(jid);
+    if (!p || p->estado != EXEC || p->core_fd != fd) { pthread_mutex_unlock(&mutex_exec); return; }
+    p->contexto = ctx; p->burst_ms += ahora_ms() - p->exec_since;
+    for (t_core_slot *c = cores; c; c = c->next) if (c->connected && c->fd == fd) { c->pcb = NULL; c->generation++; break; }
+    p->core_fd = -1;
+    if (reason == MOTIVO_EXIT || reason == MOTIVO_ERROR) {
+        log_info(logger_planificador, "## (%u) - Solicitó syscall: %s", jid, reason == MOTIVO_EXIT ? "EXIT" : "ERROR");
+        if (reason == MOTIVO_EXIT) p->syscalls++;
+        p->finish_reason = reason == MOTIVO_ERROR ? "ERROR" : "EXIT"; finalizar_job(p);
+    } else if (reason == MOTIVO_QUANTUM) {
+        poner_ready(p); log_info(logger_planificador, "## (%u) Pasa del estado EXEC al estado READY", jid);
+    } else {
+        p->estimate = hrrn_alfa * p->burst_ms + (1 - hrrn_alfa) * p->estimate;
+        if (p->estimate < 1) p->estimate = 1;
+        p->burst_ms = 0; p->estado = BLOCKED;
+        agregar_a_lista(cola_blocked, p);
+        log_info(logger_planificador, "## (%u) Pasa del estado EXEC al estado BLOCKED", jid);
+        if (reason == MOTIVO_PAGE_FAULT) {
+            p->faults++;
+            pthread_mutex_unlock(&mutex_exec);
+            pthread_mutex_lock(&mutex_socket_placa);
+            bool loaded = placa_cargar_pagina(socket_placa, jid, page);
+            pthread_mutex_unlock(&mutex_socket_placa);
+            pthread_mutex_lock(&mutex_exec);
+            sacar_elemento_de_lista(cola_blocked, p);
+            if (loaded) { poner_ready(p); log_info(logger_planificador, "## (%u) Pasa del estado BLOCKED al estado READY", jid); }
+            else { p->finish_reason = "ERROR_PAGE_FAULT"; finalizar_job(p); }
+        } else despachar_pendiente(p);
+    }
+    pthread_mutex_unlock(&mutex_exec);
 }

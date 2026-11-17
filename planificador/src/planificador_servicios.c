@@ -1,109 +1,59 @@
 #include "planificador.h"
+#include <limits.h>
 
-const char *nombre_syscall_a_string(t_tipo_syscall tipo)
-{
-    switch (tipo)
-    {
-    case SYSCALL_INIT_JOB: return "INIT_JOB";
-    case SYSCALL_ALLOC:    return "ALLOC";
-    case SYSCALL_FREE:     return "FREE";
-    case SYSCALL_LOAD_BATCH: return "LOAD_BATCH";
-    case SYSCALL_LABEL:      return "LABEL";
-    case SYSCALL_REPORT:     return "REPORT";
-    }
-    return "DESCONOCIDA";
+t_lista_con_semaforos *cola_checkpoint;
+pthread_mutex_t mutex_socket_storage;
+
+const char *nombre_syscall_a_string(t_tipo_syscall type) {
+    const char *names[] = {"INIT_JOB", "ALLOC", "FREE", "LOAD_BATCH", "LABEL", "REPORT", "SAVE_CHECKPOINT", "LOAD_CHECKPOINT", "DELETE_CHECKPOINT"};
+    return type >= 0 && type <= SYSCALL_DELETE_CHECKPOINT ? names[type] : "DESCONOCIDA";
 }
-
-void destruir_solicitud_servicio(t_solicitud_servicio *solicitud)
-{
-    free(solicitud->nombre_archivo);
-    free(solicitud->rangos);
-    free(solicitud);
+void destruir_solicitud_servicio(t_solicitud_servicio *s) { free(s->nombre_archivo); free(s->rangos); free(s); }
+void responder_syscall(int fd, bool ok, uint32_t value) {
+    t_paquete *p = crear_paquete(RESPUESTA_SYSCALL);
+    cargar_int_a_paquete(p, ok); cargar_uint32_a_paquete(p, value);
+    pthread_mutex_lock(&mutex_exec); enviar_paquete(p, fd); pthread_mutex_unlock(&mutex_exec);
+    eliminar_paquete(p);
 }
-
-void manejar_solicitud_syscall(int fd_core)
-{
-    uint32_t jid;
-    uint32_t argumento;
-    t_tipo_syscall tipo;
-    char *nombre_archivo;
-    t_rango_fisico *rangos;
-    int cant_rangos;
-
-    recibir_solicitud_syscall_ext(fd_core, &jid, &tipo, &nombre_archivo, &argumento, &rangos, &cant_rangos);
-
-    log_info(logger_planificador, "## (%u) - Solicitó syscall: %s", jid, nombre_syscall_a_string(tipo));
-
-    if (tipo == SYSCALL_INIT_JOB)
-    {
-        bool ok = crear_job_inicial(nombre_archivo);
-        t_paquete *respuesta = crear_paquete(RESPUESTA_SYSCALL);
-        cargar_int_a_paquete(respuesta, ok ? 1 : 0);
-        cargar_uint32_a_paquete(respuesta, 0);
-        enviar_paquete(respuesta, fd_core);
-        eliminar_paquete(respuesta);
-        free(nombre_archivo);
-        free(rangos);
-        return;
-    }
-
-    if (tipo == SYSCALL_ALLOC || tipo == SYSCALL_FREE)
-    {
-        bool ok;
-        uint32_t valor = 0;
+void despachar_pendiente(t_pcb *p) {
+    if (!p->pending || p->estado != BLOCKED) return;
+    t_solicitud_servicio *s = p->pending; p->pending = NULL;
+    t_lista_con_semaforos *queue = s->type == SYSCALL_LOAD_BATCH ? cola_loader :
+        s->type == SYSCALL_LABEL ? cola_labeler : s->type == SYSCALL_REPORT ? cola_logger : cola_checkpoint;
+    agregar_a_lista(queue, s);
+}
+void manejar_solicitud_syscall(int fd) {
+    uint32_t jid, arg; t_tipo_syscall type; char *name; t_rango_fisico *ranges; int count;
+    recibir_solicitud_syscall_ext(fd, &jid, &type, &name, &arg, &ranges, &count);
+    if (!name || count < 0 || arg > INT_MAX) { free(name); free(ranges); return; }
+    pthread_mutex_lock(&mutex_exec);
+    t_pcb *p = buscar_pcb(jid);
+    if (!p || p->estado != EXEC || p->core_fd != fd) { free(name); free(ranges); pthread_mutex_unlock(&mutex_exec); return; }
+    p->syscalls++;
+    log_info(logger_planificador, "## (%u) - Solicitó syscall: %s", jid, nombre_syscall_a_string(type));
+    if (type == SYSCALL_INIT_JOB) responder_syscall(fd, crear_job_inicial(name), 0);
+    else if (type == SYSCALL_ALLOC || type == SYSCALL_FREE) {
+        uint32_t value = 0;
+        pthread_mutex_unlock(&mutex_exec);
         pthread_mutex_lock(&mutex_socket_placa);
-        if (tipo == SYSCALL_ALLOC)
-            ok = placa_asignar_memoria(socket_placa, jid, argumento, &valor);
-        else
-            ok = placa_liberar_memoria(socket_placa, jid, argumento);
+        bool ok = type == SYSCALL_ALLOC ? placa_asignar_memoria(socket_placa, jid, arg, &value) : placa_liberar_memoria(socket_placa, jid, arg);
         pthread_mutex_unlock(&mutex_socket_placa);
-
-        t_paquete *respuesta = crear_paquete(RESPUESTA_SYSCALL);
-        cargar_int_a_paquete(respuesta, ok ? 1 : 0);
-        cargar_uint32_a_paquete(respuesta, valor);
-        enviar_paquete(respuesta, fd_core);
-        eliminar_paquete(respuesta);
-        if (!ok)
-            log_error(logger_planificador, "## (%u) No se pudo ejecutar %s", jid, nombre_syscall_a_string(tipo));
-        free(nombre_archivo);
-        free(rangos);
-        return;
+        pthread_mutex_lock(&mutex_exec);
+        if (ok) { if (type == SYSCALL_ALLOC) registrar_asignacion(p, value, arg); else registrar_liberacion(p, arg); }
+        responder_syscall(fd, ok, value);
+        if (!ok) { p->finish_reason = "ERROR_MEMORIA"; finalizar_job(p); }
+    } else if (type >= SYSCALL_LOAD_BATCH && type <= SYSCALL_DELETE_CHECKPOINT && !p->pending) {
+        uint64_t total = 0; for (int i = 0; i < count; i++) total += ranges[i].tamanio;
+        if (count < 0 || total != arg) { free(name); free(ranges); finalizar_job(p); pthread_mutex_unlock(&mutex_exec); return; }
+        t_solicitud_servicio *s = calloc(1, sizeof(*s));
+        if (!s) { free(name); free(ranges); finalizar_job(p); pthread_mutex_unlock(&mutex_exec); return; }
+        s->jid = jid; s->nombre_archivo = name; s->rangos = ranges; s->cant_rangos = count;
+        s->type = type; s->size = arg; p->pending = s;
+        /* The queue is populated only after DEVOLUCION_CONTEXTO. */
+        pthread_mutex_unlock(&mutex_exec); return;
     }
-
-    if (tipo != SYSCALL_LOAD_BATCH && tipo != SYSCALL_LABEL && tipo != SYSCALL_REPORT)
-    {
-        free(nombre_archivo);
-        free(rangos);
-        return;
-    }
-
-    t_solicitud_servicio *solicitud = malloc(sizeof(t_solicitud_servicio));
-    if (solicitud == NULL)
-    {
-        free(nombre_archivo);
-        free(rangos);
-        log_error(logger_planificador, "## No se pudo reservar la solicitud de syscall");
-        return;
-    }
-    solicitud->jid = jid;
-    solicitud->nombre_archivo = nombre_archivo;
-    solicitud->rangos = rangos;
-    solicitud->cant_rangos = cant_rangos;
-
-    switch (tipo)
-    {
-    case SYSCALL_LOAD_BATCH:
-        agregar_a_lista(cola_loader, solicitud);
-        break;
-    case SYSCALL_LABEL:
-        agregar_a_lista(cola_labeler, solicitud);
-        break;
-    case SYSCALL_REPORT:
-        agregar_a_lista(cola_logger, solicitud);
-        break;
-    }
+    free(name); free(ranges); pthread_mutex_unlock(&mutex_exec);
 }
-
 /**
  * Wrap-up común a los 3 Servicios: deslockea las páginas del Job en la
  * Placa, lo saca de BLOCKED y lo vuelve a encolar en READY.
@@ -115,13 +65,14 @@ void finalizar_servicio(t_solicitud_servicio *solicitud, const char *nombre_serv
     pthread_mutex_lock(&mutex_socket_placa);
     enviar_deslockeo_paginas(socket_placa, jid);
     pthread_mutex_unlock(&mutex_socket_placa);
+    log_info(logger_planificador, "## (%u) - Deslockeo de páginas", jid);
 
+    pthread_mutex_lock(&mutex_exec);
     t_pcb *pcb = buscar_pcb(jid);
     if (pcb != NULL)
     {
         sacar_elemento_de_lista(cola_blocked, pcb);
-        pcb->estado = READY;
-        agregar_a_lista(cola_ready, pcb);
+        poner_ready(pcb);
 
         log_info(logger_planificador,
                  "## (%u) Pasa del estado BLOCKED al estado READY", jid);
@@ -129,19 +80,23 @@ void finalizar_servicio(t_solicitud_servicio *solicitud, const char *nombre_serv
 
     log_info(logger_planificador, "## (%u) finalizó %s y pasa a READY", jid, nombre_servicio);
 
+    pthread_mutex_unlock(&mutex_exec);
     destruir_solicitud_servicio(solicitud);
 }
 
-static void fallar_servicio(t_solicitud_servicio *solicitud, const char *mensaje)
+void fallar_servicio(t_solicitud_servicio *solicitud, const char *mensaje)
 {
     uint32_t jid = solicitud->jid;
     log_error(logger_planificador, "## (%u) Servicio fallido: %s", jid, mensaje);
+    pthread_mutex_lock(&mutex_exec);
     t_pcb *pcb = buscar_pcb(jid);
     if (pcb != NULL)
     {
         sacar_elemento_de_lista(cola_blocked, pcb);
+        pcb->finish_reason = mensaje;
         finalizar_job(pcb);
     }
+    pthread_mutex_unlock(&mutex_exec);
     destruir_solicitud_servicio(solicitud);
 }
 
@@ -154,7 +109,7 @@ void *hilo_loader(void *arg)
         log_info(logger_planificador, "## (%u) inicia Loader", solicitud->jid);
 
         char path_archivo[512];
-        snprintf(path_archivo, sizeof(path_archivo), "%s%s", path_datos, solicitud->nombre_archivo);
+        snprintf(path_archivo, sizeof(path_archivo), "%s%s%s", path_datos, *path_datos && path_datos[strlen(path_datos)-1] == '/' ? "" : "/", solicitud->nombre_archivo);
 
         usleep(retardo_loader * 1000);
 
@@ -188,6 +143,7 @@ void *hilo_loader(void *arg)
             pthread_mutex_lock(&mutex_socket_placa);
             bool escrito = placa_escribir_datos(socket_placa, solicitud->jid,
                                                 rango.direccion_fisica, rango.tamanio, buffer);
+            log_info(logger_planificador, "## (%u) - Escritura - Dirección Física: %u - Tamaño: %u", solicitud->jid, rango.direccion_fisica, rango.tamanio);
             pthread_mutex_unlock(&mutex_socket_placa);
 
             free(buffer);
@@ -241,6 +197,7 @@ void *hilo_labeler(void *arg)
             pthread_mutex_lock(&mutex_socket_placa);
             bool escrito = placa_escribir_datos(socket_placa, solicitud->jid,
                                                 rango.direccion_fisica, rango.tamanio, entrada + offset);
+            log_info(logger_planificador, "## (%u) - Escritura - Dirección Física: %u - Tamaño: %u", solicitud->jid, rango.direccion_fisica, rango.tamanio);
             pthread_mutex_unlock(&mutex_socket_placa);
             offset += rango.tamanio;
             if (!escrito)
@@ -289,6 +246,7 @@ void *hilo_logger(void *arg)
             bool leido = placa_leer_datos(socket_placa, solicitud->jid,
                                           rango.direccion_fisica, rango.tamanio,
                                           &parcial, &size_parcial);
+            log_info(logger_planificador, "## (%u) - Lectura - Dirección Física: %u - Tamaño: %u", solicitud->jid, rango.direccion_fisica, rango.tamanio);
             pthread_mutex_unlock(&mutex_socket_placa);
 
             if (!leido || size_parcial != (int)rango.tamanio)

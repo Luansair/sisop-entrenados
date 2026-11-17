@@ -38,7 +38,6 @@ t_lista_con_semaforos *cola_cores_libres;
 t_diccionario_con_semaforos *pcbs_por_jid;
 
 // Job actualmente en EXEC (para el timer del quantum).
-t_pcb *job_en_exec_actual = NULL;
 pthread_mutex_t mutex_exec;
 
 // Cantidad de Jobs admitidos en el sistema, para respetar el grado de multiprogramación.

@@ -93,6 +93,14 @@ typedef struct {
     time_t tiempo_llegada;
     time_t tiempo_inicio_exec;
     time_t tiempo_fin;
+    double created_ms, ready_since, exec_since, estimate, burst_ms;
+    double wait_ready_ms, wait_new_ms;
+    uint64_t syscalls, faults, dispatches;
+    uint32_t memory_current, memory_peak;
+    struct t_alloc_record *allocations;
+    struct t_solicitud_servicio *pending;
+    int core_fd;
+    const char *finish_reason;
 } t_pcb;
 
 // ------------------------------ ESTRUCTURAS DE PLANIFICACIÓN ------------------------------
@@ -112,7 +120,6 @@ extern t_diccionario_con_semaforos *pcbs_por_jid;
 
 // Job actualmente en EXEC (lo necesita el timer de quantum para saber si,
 // al vencer, el Job sigue siendo el mismo o ya se liberó por otro motivo).
-extern t_pcb *job_en_exec_actual;
 extern pthread_mutex_t mutex_exec;
 
 // Cantidad de Jobs admitidos en el sistema (NEW ya consumido), para respetar
@@ -139,11 +146,13 @@ void enviar_job_a_core(int fd_core, t_pcb *pcb);
 
 // Una solicitud de Servicio en espera: lo que llegó en la syscall, listo
 // para que el hilo del Servicio correspondiente la procese en FIFO.
-typedef struct {
+typedef struct t_solicitud_servicio {
     uint32_t jid;
     char *nombre_archivo;      // sólo para Loader (LOAD_BATCH); "" para los demás.
     t_rango_fisico *rangos;    // [DireccionFisica;Tamaño] por cada página involucrada.
     int cant_rangos;
+    uint32_t size;
+    t_tipo_syscall type;
 } t_solicitud_servicio;
 
 // Una cola FIFO por Servicio: cada uno atiende una única solicitud a la vez.
@@ -169,4 +178,24 @@ void *hilo_loader(void *arg);
 void *hilo_labeler(void *arg);
 void *hilo_logger(void *arg);
 
+typedef struct t_core_slot {
+    int fd;
+    bool connected, queued;
+    t_pcb *pcb;
+    uint64_t generation;
+    struct t_core_slot *next;
+} t_core_slot;
+extern t_core_slot *cores;
+extern pthread_mutex_t mutex_socket_storage;
+extern t_lista_con_semaforos *cola_checkpoint;
+double ahora_ms(void);
+void poner_ready(t_pcb *pcb);
+void iniciar_core(int fd);
+void desconectar_core(int fd);
+void despachar_pendiente(t_pcb *pcb);
+void *hilo_checkpoint(void *arg);
+void responder_syscall(int fd, bool ok, uint32_t value);
+void registrar_asignacion(t_pcb *pcb, uint32_t address, uint32_t size);
+void registrar_liberacion(t_pcb *pcb, uint32_t address);
+void fallar_servicio(t_solicitud_servicio *solicitud, const char *mensaje);
 #endif
