@@ -40,6 +40,7 @@ extern pthread_t hilo_servidor_storage;
 #define NOMBRE_MAX     23
 #define FIN_CADENA_FAT 0x0FFFFFFF
 #define BLOQUE_LIBRE   0
+#define BLOQUE_RESERVADO 0x0FFFFFFE
 
 typedef struct __attribute__((packed)) {
     char     firma[MAGIC_SIZE];
@@ -109,4 +110,14 @@ void journal_registrar_mod_data(uint32_t id_asiento, uint32_t nro_bloque, const 
 void journal_commit(uint32_t id_asiento);
 void journal_applied(uint32_t id_asiento);
 
+extern bool sincronizar_fs;
+uint32_t journal_siguiente_id(void);
+void sincronizar_volumen(void);
+void fs_delay(void);
+uint32_t fs_fat_read(uint32_t block);
+void fs_fat_write(uint32_t block, uint32_t value);
+void fs_data_write(const char *name, uint32_t block, const void *data);
+bool fs_guardar(const char *name, const uint8_t *data, uint32_t size);
+bool fs_cargar(const char *name, uint8_t **data, uint32_t *size);
+bool fs_eliminar(const char *name);
 #endif

@@ -16,6 +16,7 @@ int tam_bloque;
 int bloques_directorio;
 int retardo_acceso_bloque;
 int retardo_commit;
+bool sincronizar_fs;
 
 int socket_escucha_storage = -1;
 pthread_t hilo_servidor_storage;
@@ -33,6 +34,7 @@ pthread_mutex_t mutex_fs = PTHREAD_MUTEX_INITIALIZER;
 
 void leer_config_storage(t_config *config)
 {
+    sincronizar_fs = config_has_property(config, "SINCRONIZAR_VOLUMEN") && config_get_int_value(config, "SINCRONIZAR_VOLUMEN");
     puerto_escucha        = config_get_string_value(config, "PUERTO_ESCUCHA");
     log_level             = log_level_from_string(config_get_string_value(config, "LOG_LEVEL"));
     path_storage          = config_get_string_value(config, "PATH_STORAGE");

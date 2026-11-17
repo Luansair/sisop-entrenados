@@ -43,7 +43,7 @@ void escribir_tabla_fat(void)
 {
     uint32_t primer_datos = primer_bloque_datos_pub();
     for (uint32_t i = 0; i < (uint32_t)cant_bloques; i++) {
-        uint32_t valor = (i < primer_datos) ? FIN_CADENA_FAT : BLOQUE_LIBRE;
+        uint32_t valor = (i < primer_datos) ? BLOQUE_RESERVADO : BLOQUE_LIBRE;
         tabla_fat[i] = valor;
     }
     log_info(logger_storage, "## FAT formateada - bloques_totales=%u", cant_bloques);
@@ -64,6 +64,7 @@ void formatear_directorio(void)
 int leer_entrada_directorio(uint32_t indice, t_entrada_directorio *out)
 {
     if (indice >= entradas_directorio()) return -1;
+    fs_delay();
     *out = dir_base()[indice];
     return 0;
 }
@@ -71,6 +72,7 @@ int leer_entrada_directorio(uint32_t indice, t_entrada_directorio *out)
 int escribir_entrada_directorio(uint32_t indice, const t_entrada_directorio *in)
 {
     if (indice >= entradas_directorio()) return -1;
+    fs_delay();
     dir_base()[indice] = *in;
     return 0;
 }
@@ -80,6 +82,7 @@ int buscar_entrada_por_nombre(const char *nombre)
     t_entrada_directorio *dir = dir_base();
     uint32_t total = entradas_directorio();
     for (uint32_t i = 0; i < total; i++) {
+        fs_delay();
         if (dir[i].estado == 1 && strncmp(dir[i].nombre, nombre, NOMBRE_MAX) == 0)
             return (int)i;
     }
@@ -151,6 +154,10 @@ bool inicializar_filesystem(void)
         cargar_tabla_fat();
     }
 
+    /* Normalize metadata markers from volumes formatted by the previous version. */
+    for (uint32_t i = 0; i < primer_bloque_datos_pub(); i++)
+        if (tabla_fat[i] == FIN_CADENA_FAT) fs_fat_write(i, BLOQUE_RESERVADO);
+
     fd_journal = open(path_journal, O_RDWR | O_CREAT | O_APPEND, 0644);
     if (fd_journal < 0) {
         log_error(logger_storage, "No se pudo abrir/crear journal: %s", strerror(errno));
@@ -166,7 +173,7 @@ void destruir_filesystem(void)
 {
     pthread_mutex_lock(&mutex_fs);
     if (volumen_map && volumen_map != MAP_FAILED) {
-        msync(volumen_map, volumen_size, MS_SYNC);
+        sincronizar_volumen();
         munmap(volumen_map, volumen_size);
     }
     volumen_map = NULL;
