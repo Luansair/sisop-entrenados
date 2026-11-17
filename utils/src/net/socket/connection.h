@@ -20,6 +20,9 @@ int connection_send_all(t_connection *connection, const uint8_t *data, uint32_t 
 int connection_recv_all(t_connection *connection ,uint8_t *data, uint32_t size);
 
 bool connection_is_closed(const t_connection *connection);
+int connection_fd(const t_connection *connection);
+void connection_set_shared_protocol(t_connection *connection);
+bool connection_uses_shared_protocol(const t_connection *connection);
 
 /// @brief Checks if the connection has data available for reading.
 /// @param connection The connection to check.

@@ -172,7 +172,11 @@ void enviar_job(int fd_core, uint32_t jid, const t_contexto_ejecucion *contexto,
 
 bool recibir_job(int fd_core, uint32_t *jid, t_contexto_ejecucion *contexto, char **path_pseudocodigo)
 {
-	if (recibir_operacion(fd_core) != ENVIAR_JOB)
+    int op;
+    while ((op = recibir_operacion(fd_core)) == INTERRUPCION) {
+        t_buffer *stale = recibir_paquete(fd_core); limpiar_buffer(stale);
+    }
+	if (op != ENVIAR_JOB)
 		return false;
 
 	t_buffer *buffer = recibir_paquete(fd_core);
@@ -186,6 +190,7 @@ bool recibir_job(int fd_core, uint32_t *jid, t_contexto_ejecucion *contexto, cha
 
 	int size;
 	void *registros = recibir_bytes_de_buffer(buffer, &size);
+	if (!registros || size != sizeof(contexto->registros)) { free(registros); limpiar_buffer(buffer); return false; }
 	memcpy(contexto->registros, registros, sizeof(contexto->registros));
 	free(registros);
 
@@ -225,6 +230,10 @@ void recibir_devolucion_contexto_con_pagina(int fd_core, uint32_t *jid, t_contex
 
 	int size;
 	void *registros = recibir_bytes_de_buffer(buffer, &size);
+    if (!registros || size != sizeof(contexto->registros)) {
+        *jid = UINT32_MAX; *motivo = MOTIVO_ERROR; *pagina = 0;
+        free(registros); limpiar_buffer(buffer); return;
+    }
 	memcpy(contexto->registros, registros, sizeof(contexto->registros));
 	free(registros);
 
@@ -317,6 +326,9 @@ void recibir_solicitud_syscall_ext(int fd_core, uint32_t *jid, t_tipo_syscall *t
 	*argumento = recibir_uint32_de_buffer(buffer);
 	*nombre_archivo = recibir_string_de_buffer(buffer);
 	*cant_rangos = recibir_int_de_buffer(buffer);
+    if (*cant_rangos < 0 || *cant_rangos > buffer->size / (int)sizeof(t_rango_fisico)) {
+        *cant_rangos = -1; *rangos = NULL; limpiar_buffer(buffer); return;
+    }
 
 	*rangos = malloc(sizeof(t_rango_fisico) * (*cant_rangos));
 	for (int i = 0; i < *cant_rangos; i++)

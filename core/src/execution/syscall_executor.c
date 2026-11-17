@@ -13,13 +13,10 @@ t_exec_result syscall_alloc(const t_instruccion *inst, t_exec_ctx *ctx) {
     if (!inst || !ctx) return error_result;
     reg_name size_reg;
 
-    if (obt_reg_param_inst(inst, PARAM_2, &size_reg) == -1) {
-        return error_result;
-    }
-
     uint32_t alloc_size;
-    if (obtener_valor_registro(ctx->registros, size_reg, &alloc_size) == -1) {
-        return error_result;
+    if (obt_num_param_inst(inst, PARAM_2, &alloc_size) != 0) {
+        if (obt_reg_param_inst(inst, PARAM_2, &size_reg) != 0 ||
+            obtener_valor_registro(ctx->registros, size_reg, &alloc_size) != 0) return error_result;
     }
 
     if (core_client_request_alloc(ctx->client, ctx->jid, alloc_size) == -1) {
@@ -220,10 +217,7 @@ t_exec_result syscall_init_job(const t_instruccion *inst, t_exec_ctx *ctx) {
     }
 
     incrementar_pc(ctx->registros);
-    return (t_exec_result){
-        .status = EXEC_YIELD, 
-        .reason = REASON_BLOCKING_SYSCALL
-    };
+    return continue_result;
 }
 
 static t_syscall_handler syscall_handlers[] = {

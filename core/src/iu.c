@@ -36,6 +36,8 @@ static t_decode_result translate_single(
     }
     t_page_run_array *runs = run_array_create();
     if (!runs) return DECODE_ERROR;
+    decoded_out->page_runs = runs;
+    decoded_out->pl_own = PAGE_LOCK_CORE_OWNS;
     t_page_run run = {.phys_addr = phys_addr, .length = 0};
     if (run_array_add(runs, run) != 0) return DECODE_ERROR;
     decoded_out->pl_own = PAGE_LOCK_CORE_OWNS;
@@ -52,7 +54,9 @@ static t_decode_result translate_range(
     
     t_page_run_array *runs = run_array_create();
     uint32_t cur_laddr = logic_addr;
-    uint32_t end_laddr = logic_addr + size;
+    uint64_t end_laddr = (uint64_t)logic_addr + size;
+    if (!runs || end_laddr > (uint64_t)UINT32_MAX + 1) { run_array_destroy(runs); return DECODE_ERROR; }
+    decoded_out->page_runs = runs;
 
     while (cur_laddr < end_laddr) {
         t_page_run run = {0};
@@ -71,6 +75,7 @@ static t_decode_result translate_range(
         } 
         decoded_out->pl_own = PAGE_LOCK_CORE_OWNS;
         if (run_array_add(runs, run) != 0) return DECODE_ERROR;
+        if (run.length == remaining) break;
         cur_laddr += run.length;
     }
     decoded_out->page_runs = runs;
@@ -83,27 +88,25 @@ static t_decode_result translate_sparse(
     const t_job_ctx *jctx, 
     t_decoded *decoded_out) {
     
-    int ai;  // Address index
-    for (ai = 0; ai < MAX_TRAIN_REGS; ai ++) {
-        uint32_t phys_addr;
-        t_page_result r = mmu_translate(
-            iu->mmu,
-            jctx->jid,
-            lmwl.addrs.lav[ai],
-            &phys_addr
-        );
-        // Should change PAGE and DECODE for TRANSLATION.
-        if (r != PAGE_OK) {
-            if (r == PAGE_FAULT) return DECODE_PAGE_FAULT;
-            return DECODE_ERROR;
-        }
-        decoded_out->pl_own = PAGE_LOCK_CORE_OWNS;
-        decoded_out->pmwl.addrs.pav[ai] = phys_addr;
+    for (int ai = 0; ai < MAX_TRAIN_REGS; ai++) {
+        uint32_t address = lmwl.addrs.lav[ai];
+        if ((uint64_t)address + 4 > (uint64_t)UINT32_MAX + 1) return DECODE_ERROR;
+        uint32_t remaining = 4;
         decoded_out->pmwl.op[ai] = lmwl.op[ai];
+        while (remaining) {
+            t_page_run run;
+            t_page_result r = mmu_translate_range(iu->mmu, jctx->jid, address, remaining, &run);
+            if (r != PAGE_OK) return r == PAGE_FAULT ? DECODE_PAGE_FAULT : DECODE_ERROR;
+            decoded_out->pl_own = PAGE_LOCK_CORE_OWNS;
+            unsigned n = decoded_out->pmwl.fragment_count[ai]++;
+            decoded_out->pmwl.fragments[ai][n] = run;
+            if (!n) decoded_out->pmwl.addrs.pav[ai] = run.phys_addr;
+            remaining -= run.length;
+            address += run.length;
+        }
     }
     return DECODE_OK;
 }
-
 // =============== PUBLIC METHODS ===============
 
 t_iu *iu_create(t_mmu *mmu, t_core_client *client) {
@@ -112,12 +115,7 @@ t_iu *iu_create(t_mmu *mmu, t_core_client *client) {
 
     t_iu *iu = malloc(sizeof(t_iu));
 
-    t_page_run_array *page_runs = run_array_create();
-    if (!page_runs) {
-        free(iu);
-        return NULL;
-    }
-
+    if (!iu) return NULL;
     iu->mmu = mmu;
     iu->client = client;
 

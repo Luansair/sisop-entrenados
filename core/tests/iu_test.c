@@ -86,7 +86,6 @@ context(IU_Test) {
             p_sched = make_pair();
             client = core_client_create(0, p_sched.a, p_placa.a);
             registros = crear_registros();
-            should_ptr(client) not be null;
         } end
 
         after {
@@ -97,6 +96,11 @@ context(IU_Test) {
         } end
 
         it ("Decode a training instruction.") {
+            // cspec assertions require an active `it`, not a setup hook.
+            should_ptr(client) not be null;
+            should_ptr(registros) not be null;
+            if (!client || !registros) return;
+
             char *inst_str = "FORWARD P0 P1 P2 BX";
             setear_valor_registro(registros, REG_P0, 16);
             setear_valor_registro(registros, REG_P1, 28);

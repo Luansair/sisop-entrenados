@@ -6,6 +6,6 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-t_instruccion *parse_instruction(char *linea);
+t_instruccion *parse_instruction(const char *linea);
 
 #endif  // CORE_PARSER_H

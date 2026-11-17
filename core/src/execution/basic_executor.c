@@ -32,7 +32,7 @@ int ejecutar_set(const t_instruccion *inst, t_registros *registros) {
     }
 
     setear_valor_registro(registros, reg_dest, valor);
-    incrementar_pc(registros);
+    if (reg_dest != REG_PC) incrementar_pc(registros);
     return 0;
 }
 
@@ -65,7 +65,7 @@ int ejecutar_sum(const t_instruccion *inst, t_registros *registros) {
 
     if (setear_valor_registro(registros, reg_dest, resultado) == -1) return -1;
 
-    incrementar_pc(registros);
+    if (reg_dest != REG_PC) incrementar_pc(registros);
     return 0;
 }
 
@@ -99,7 +99,7 @@ int ejecutar_sub(const t_instruccion *inst, t_registros *registros) {
 
     if (setear_valor_registro(registros, reg_dest, resultado) == -1) return -1;
 
-    incrementar_pc(registros);
+    if (reg_dest != REG_PC) incrementar_pc(registros);
     return 0;
 }
 

@@ -57,7 +57,7 @@ int agregar_parametro(char *parametro_str, uint8_t orden, t_instruccion *inst) {
     return agr_num_param_inst(inst, (uint32_t) atoi(parametro_str));
 }
 
-t_instruccion *parse_instruction(char *linea) {
+t_instruccion *parse_instruction(const char *linea) {
     if (!linea) return NULL;
 
     int cant_param = 0;
@@ -65,7 +65,10 @@ t_instruccion *parse_instruction(char *linea) {
     tipo_inst tipo = TYPE_UNKNOWN;
 
     char *nombre_inst;
-    char **tokens = string_split(linea, " ");
+    char *copy = strdup(linea);
+    if (!copy) return NULL;
+    char **tokens = string_split(copy, " ");
+    free(copy);
 
     cant_param = string_array_size(tokens) - 1;
     nombre_inst = string_duplicate(tokens[0]);

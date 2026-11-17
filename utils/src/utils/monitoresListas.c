@@ -40,6 +40,7 @@ void *sacar_de_lista_segun_condicion(t_lista_con_semaforos *lista, bool (*condic
 {
 	sem_wait(lista->semaforo_mutex);
 	void *elemento = list_remove_by_condition(lista->lista, condicion);
+    if (elemento) sem_trywait(lista->semaforo_cant_elementos);
 	sem_post(lista->semaforo_mutex);
 	return elemento;
 }
@@ -48,6 +49,7 @@ bool sacar_elemento_de_lista(t_lista_con_semaforos *lista, void *elemento)
 {
 	sem_wait(lista->semaforo_mutex);
 	bool encontrado = list_remove_element(lista->lista, elemento);
+    if (encontrado) sem_trywait(lista->semaforo_cant_elementos);
 	sem_post(lista->semaforo_mutex);
 	return encontrado;
 }

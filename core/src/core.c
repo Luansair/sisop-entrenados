@@ -71,43 +71,28 @@ int core_has_interrupt(t_core *core, bool *has_interrupt) {
 	return core_client_check_interrupt(core->client, has_interrupt);
 }
 
-int load_training_regs(t_core *core, t_decoded decoded) {
-	for (int ai = 0; ai < MAX_TRAIN_REGS; ai++) {
-		mem_op op = decoded.pmwl.op[ai];
-		if (op != MEM_OP_READ && op != MEM_OP_RW) continue;
-
-        uint32_t phys_addr = decoded.pmwl.addrs.pav[ai];
-		uint32_t e_value;
-		if (core_client_req_read_ui32(
-		core->client, 
-		core->current_job.jid,
-		phys_addr,
-		&e_value) != 0) return -1;
-
-        log_info(core->logger, "## JID: %d - Acción: Lectura - Dirección Física: %d - Tamaño: %ld",
-            core->current_job.jid, phys_addr, sizeof(phys_addr));
-		if (setear_valor_registro(core->current_job.registros, REG_E1 + ai, e_value) != 0) return -1;
-	}
-	return 0;
+static int transfer_training(t_core *core, t_decoded decoded, bool writing) {
+    for (int ai = 0; ai < MAX_TRAIN_REGS; ai++) {
+        mem_op op = decoded.pmwl.op[ai];
+        if (writing ? (op != MEM_OP_WRITE && op != MEM_OP_RW) : (op != MEM_OP_READ && op != MEM_OP_RW)) continue;
+        uint32_t value = 0, offset = 0;
+        if (writing && obtener_valor_registro(core->current_job.registros, REG_E1 + ai, &value) != 0) return -1;
+        for (unsigned j = 0; j < decoded.pmwl.fragment_count[ai]; j++) {
+            t_page_run run = decoded.pmwl.fragments[ai][j];
+            int result = core_client_transfer(core->client, core->current_job.jid,
+                run.phys_addr, run.length, (uint8_t *)&value + offset, writing);
+            if (result != 0) return -1;
+            log_info(core->logger, "## JID: %d - Acción: %s - Dirección Física: %u - Tamaño: %u",
+                core->current_job.jid, writing ? "Escritura" : "Lectura", run.phys_addr, run.length);
+            offset += run.length;
+        }
+        if (offset != 4) return -1;
+        if (!writing) setear_valor_registro(core->current_job.registros, REG_E1 + ai, value);
+    }
+    return 0;
 }
-
-int save_training_regs(t_core *core, t_decoded decoded) {
-	for (int ai = 0; ai < MAX_TRAIN_REGS; ai++) {
-		mem_op op = decoded.pmwl.op[ai];
-		if (op != MEM_OP_WRITE && op != MEM_OP_RW) continue;
-
-		uint32_t e_value;
-		if (obtener_valor_registro(core->current_job.registros, REG_E1 + ai, &e_value) != 0) return -1;
-
-		if (core_client_req_write_ui32(
-		core->client, 
-		core->current_job.jid,
-		decoded.pmwl.addrs.pav[ai],
-		e_value) != 0) return -1;
-	}
-	return 0;
-}
-
+int load_training_regs(t_core *c, t_decoded d) { return transfer_training(c, d, false); }
+int save_training_regs(t_core *c, t_decoded d) { return transfer_training(c, d, true); }
 // Change name and responsability to core_dispatcher. 
 t_exec_result core_execute(t_core *core, t_decoded decoded) {
 	if (!core) return error_result;
@@ -137,7 +122,7 @@ t_exec_result core_execute(t_core *core, t_decoded decoded) {
 
 /// @brief Does the fetch, decode and execute of an instruction. 
 /// Then checks interruptions from Sched.
-static t_exec_result core_cycle_steps(t_core *core, t_page_lock_owner *pl_own) {
+static t_exec_result core_cycle_steps_impl(t_core *core, t_page_lock_owner *pl_own, char **owned_text) {
 	*pl_own = PAGE_LOCK_NONE;
 
 	char *inst_str = NULL;
@@ -150,7 +135,8 @@ static t_exec_result core_cycle_steps(t_core *core, t_page_lock_owner *pl_own) {
 		return error_result;
 	}
 
-	// Decode the instruction.
+	*owned_text = inst_str;
+    // Decode the instruction.
     // The decoded instruction has to be destroyed.
 	t_decoded decoded = {0};
 	t_decode_result dr = iu_decode(core->iu, inst_str, &core->current_job, &decoded);
@@ -205,7 +191,9 @@ static t_exec_result core_cycle(t_core *core) {
 	if (!core) return error_result;
 
 	t_page_lock_owner pl_own = PAGE_LOCK_NONE;
-	t_exec_result r = core_cycle_steps(core, &pl_own);
+	char *owned_text = NULL;
+    t_exec_result r = core_cycle_steps_impl(core, &pl_own, &owned_text);
+    free(owned_text);
 
 	if (pl_own == PAGE_LOCK_CORE_OWNS) {
 		core_client_req_unlock_pages(core->client, core->current_job.jid);
@@ -282,8 +270,9 @@ int core_run(t_core *core) {
 				}
 				continue;
 			case EXEC_ERROR:
-				log_error(core->logger, "Execution error occurred. Stopping core.");
-				return -1;
+                log_error(core->logger, "Execution error occurred. Finalizing Job.");
+                if (core_yield_to_scheduler(core, REASON_ERROR) != 0) return -1;
+                continue;
 		}
 	}
 	return 0;

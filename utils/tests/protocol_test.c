@@ -13,9 +13,11 @@ context(protocol) {
         int fds[2];
         t_connection *conn_a = NULL;
         t_connection *conn_b = NULL;
+        int socketpair_result = -1;
 
         before {
-            should_int(socketpair(AF_UNIX, SOCK_STREAM, 0, fds)) be equal to(0);
+            socketpair_result = socketpair(AF_UNIX, SOCK_STREAM, 0, fds);
+            if (socketpair_result != 0) return;
             conn_a = connection_create(fds[0]);
             conn_b = connection_create(fds[1]);
         } end
@@ -26,6 +28,9 @@ context(protocol) {
         } end
 
         it ("OP_MESSAGE transmision roundstrip") {
+            should_int(socketpair_result) be equal to(0);
+            if (socketpair_result != 0) return;
+
             char *text = "HelLoU WorlD!¡";
             t_package *pkg = message_encode(text);
 

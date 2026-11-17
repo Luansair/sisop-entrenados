@@ -174,4 +174,5 @@ int core_client_req_write_ui32(
     uint32_t value
 );
 
+int core_client_transfer(t_core_client *client, int jid, uint32_t address, uint32_t size, void *data, bool writing);
 #endif // ENTRENADOS_CORE_CLIENT_H

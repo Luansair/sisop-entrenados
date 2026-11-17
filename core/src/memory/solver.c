@@ -21,8 +21,8 @@ int solve_load_batch(t_instruccion *inst, t_registros *regs, t_mem_operands *ope
     reg_name addr_reg;
     reg_name size_reg;
 
-    if (obt_reg_param_inst(inst, PARAM_1, &addr_reg) == -1) return -1;
-    if (obt_reg_param_inst(inst, PARAM_2, &size_reg) == -1) return -1;
+    if (obt_reg_param_inst(inst, PARAM_2, &addr_reg) == -1) return -1;
+    if (obt_reg_param_inst(inst, PARAM_3, &size_reg) == -1) return -1;
 
     uint32_t load_addr;
     if (obtener_valor_registro(regs, addr_reg, &load_addr) == -1) return -1;
@@ -134,6 +134,7 @@ int solve_update(
 
     t_logic_addrs addrs;
     if (solve_train(inst, regs, &addrs) != 0) return -1;
+    operands_out->lmw.addrs = addrs;
     operands_out->layout = MEM_ADDR_LAYOUT_SPARSE;
 
     operands_out->lmw.op[REG_E1_ADDR] = MEM_OP_READ;
@@ -145,6 +146,11 @@ int solve_update(
 
 static t_mem_ops_resolver solvers[] = {
     [INST_NOOP] = solve_basic,
+    [INST_EXIT] = solve_basic,
+    [INST_INIT_JOB] = solve_basic,
+    [INST_DELETE_CHECKPOINT] = solve_basic,
+    [INST_SAVE_CHECKPOINT] = solve_load_batch,
+    [INST_LOAD_CHECKPOINT] = solve_load_batch,
     [INST_SET] = solve_basic,
     [INST_SUM] = solve_basic,
     [INST_SUB] = solve_basic,
