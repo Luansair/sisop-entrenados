@@ -100,12 +100,14 @@ void liberar_recursos(int signal)
     destruir_lista_con_semaforos(cola_loader);
     destruir_lista_con_semaforos(cola_labeler);
     destruir_lista_con_semaforos(cola_logger);
+    destruir_lista_con_semaforos(cola_checkpoint);
 
     // --- Mutex propios ---
     pthread_mutex_destroy(&mutex_exec);
     pthread_mutex_destroy(&mutex_multiprogramacion);
     pthread_mutex_destroy(&mutex_archivo_reportes);
     pthread_mutex_destroy(&mutex_socket_placa);
+    pthread_mutex_destroy(&mutex_socket_storage);
 
     // --- Archivo de reportes ---
     if (archivo_reportes != NULL)

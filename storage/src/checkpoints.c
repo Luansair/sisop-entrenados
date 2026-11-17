@@ -40,13 +40,13 @@ bool fs_guardar(const char *name, const uint8_t *data, uint32_t size) {
             leer_entrada_directorio(i, &entry); if (!entry.estado) { index = i; break; }
         }
         if (index < 0) {
-            log_info(logger_storage, "## ERROR - Directorio lleno al intentar guardar: %s", name);
+            log_error(logger_storage, "## ERROR - Directorio lleno al intentar guardar: %s", name);
             pthread_mutex_unlock(&mutex_fs); return false;
         }
     }
     uint32_t needed = (uint32_t)(((uint64_t)size + tam_bloque - 1) / tam_bloque);
     if (needed > (uint32_t)cant_bloques) {
-        log_info(logger_storage, "## ERROR - Falta de espacio en FAT al intentar guardar: %s", name);
+        log_error(logger_storage, "## ERROR - Falta de espacio en FAT al intentar guardar: %s", name);
         free(old); pthread_mutex_unlock(&mutex_fs); return false;
     }
     uint32_t *selected = malloc((size_t)(needed ? needed : 1) * sizeof(uint32_t));
@@ -57,7 +57,7 @@ bool fs_guardar(const char *name, const uint8_t *data, uint32_t size) {
     for (uint32_t b = primer_bloque_datos_pub(); b < (uint32_t)cant_bloques && found < needed; b++)
         if (fs_fat_read(b) == BLOQUE_LIBRE) selected[found++] = b;
     if (found != needed) {
-        log_info(logger_storage, "## ERROR - Falta de espacio en FAT al intentar guardar: %s", name);
+        log_error(logger_storage, "## ERROR - Falta de espacio en FAT al intentar guardar: %s", name);
         free(selected); free(block); free(old); pthread_mutex_unlock(&mutex_fs); return false;
     }
     memset(&entry, 0, sizeof(entry)); entry.estado = 1; strcpy(entry.nombre, name);
