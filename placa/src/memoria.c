@@ -132,6 +132,8 @@ bool crear_job_memoria(uint32_t jid, const char *path)
 	char **instrucciones = NULL;
 	size_t cantidad = 0;
 	bool leido = cargar_instrucciones(ruta, &instrucciones, &cantidad);
+	if (!leido)
+		log_error(logger_placa, "## JID: %u - No se pudo abrir el pseudocódigo <%s>", jid, ruta);
 	free(ruta);
 	if (!leido)
 		return false;
