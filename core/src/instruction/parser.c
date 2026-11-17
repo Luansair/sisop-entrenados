@@ -1,6 +1,7 @@
 #include "parser.h"
 #include <commons/string.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define MAX_FUNC_nombre_LENGTH 32
 #define MAX_STRING_PARAM_LENGTH 64
