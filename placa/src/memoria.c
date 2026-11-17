@@ -101,7 +101,7 @@ static bool cargar_instrucciones(const char *path, char ***lineas, size_t *canti
 
 bool inicializar_memoria(void)
 {
-	if (tam_pagina <= 0 || tam_memoria < tam_pagina || tam_offload < tam_pagina ||
+	if (tam_pagina <= 0 || (tam_pagina & (tam_pagina - 1)) != 0 || tam_memoria < tam_pagina || tam_offload < tam_pagina ||
 		tam_memoria % tam_pagina != 0 || tam_offload % tam_pagina != 0)
 		return false;
 
@@ -197,19 +197,19 @@ static int elegir_victima(void)
 		return victima;
 	}
 
-	for (int vuelta = 0; vuelta < 2; vuelta++)
+	for (int vuelta = 0; vuelta < 4; vuelta++)
 		for (size_t i = 0; i < cantidad_frames; i++)
 		{
 			size_t indice = (mano_clock + i) % cantidad_frames;
 			t_pagina *pagina = duenios_marco[indice];
 			if (pagina == NULL || pagina->lockeada)
 				continue;
-			if (!pagina->referenciada && (vuelta == 1 || !pagina->modificada))
+			if (!pagina->referenciada && (vuelta % 2 == 1 ? pagina->modificada : !pagina->modificada))
 			{
 				mano_clock = (indice + 1) % cantidad_frames;
 				return (int)indice;
 			}
-			if (vuelta == 1)
+			if (vuelta % 2 == 1)
 				pagina->referenciada = false;
 		}
 	return -1;
@@ -317,7 +317,7 @@ bool asignar_memoria_job(uint32_t jid, uint32_t tamanio, uint32_t *direccion)
 {
 	if (tamanio == 0)
 		return false;
-	uint32_t paginas_necesarias = (tamanio + (uint32_t)tam_pagina - 1) / (uint32_t)tam_pagina;
+	uint32_t paginas_necesarias = (uint32_t)(((uint64_t)tamanio + (uint32_t)tam_pagina - 1) / (uint32_t)tam_pagina);
 	pthread_mutex_lock(&mutex_memoria);
 	t_job_memoria *job = buscar_job(jid);
 	if (job == NULL)
@@ -396,7 +396,7 @@ bool asignar_memoria_job(uint32_t jid, uint32_t tamanio, uint32_t *direccion)
 			return false;
 		}
 		free(ceros);
-		slots_ocupados[slots[i]] = true;
+
 	}
 	fflush(archivo_offload);
 	size_t nueva_capacidad = (size_t)inicio + paginas_necesarias;
@@ -419,8 +419,10 @@ bool asignar_memoria_job(uint32_t jid, uint32_t tamanio, uint32_t *direccion)
 		job->paginas = paginas;
 		job->capacidad_paginas = nueva_capacidad;
 	}
-	for (uint32_t i = 0; i < paginas_necesarias; i++)
-		job->paginas[inicio + i] = nuevas[i];
+	for (uint32_t i = 0; i < paginas_necesarias; i++) {
+        slots_ocupados[slots[i]] = true;
+        job->paginas[inicio + i] = nuevas[i];
+    }
 	free(slots);
 	free(nuevas);
 	asignacion->pagina_inicial = inicio;

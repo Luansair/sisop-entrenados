@@ -75,7 +75,7 @@ void *atender_cliente(void *arg)
 			uint32_t jid = recibir_uint32_de_buffer(buffer);
 			char *path = recibir_string_de_buffer(buffer);
 			limpiar_buffer(buffer);
-			bool ok = crear_job_memoria(jid, path);
+			bool ok = path && crear_job_memoria(jid, path);
 			free(path);
 			responder_memoria(fd_conexion, ok ? RESULTADO_OK : RESULTADO_ERROR, 0);
 			break;
