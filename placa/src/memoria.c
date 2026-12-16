@@ -270,7 +270,7 @@ bool cargar_pagina_job(uint32_t jid, uint32_t numero)
 		return false;
 	}
 	pagina->marco = marco;
-	pagina->referenciada = false;
+	pagina->referenciada = true;
 	pagina->modificada = false;
 	pagina->ultimo_uso = ++reloj_uso;
 	duenios_marco[marco] = pagina;
